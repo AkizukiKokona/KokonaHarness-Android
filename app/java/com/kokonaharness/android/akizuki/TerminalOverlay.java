@@ -103,12 +103,6 @@ final class TerminalOverlay {
             }
         });
 
-        TextView hint = new TextView(context);
-        hint.setText("回车执行 · 上下键历史 · 左滑退出");
-        hint.setTextColor(0xff9aa4b8);
-        hint.setTextSize(11f);
-        bar.addView(hint);
-
         Button close = new Button(context);
         close.setText("×");
         close.setTextSize(18f);
