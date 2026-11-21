@@ -613,6 +613,10 @@ public class EngineService extends Service {
             }
             ensureKnhPlusPatch(profile, RuntimeInstaller.runtimeDir(this));
         }
+        // rc.5 fix for existing profiles: the workspace-controller needs an
+        // explicit Documents directory on Android (no xdg-user-dir). This is
+        // idempotent and safe to run on every boot.
+        ensureWorkspaceDocumentsPatch(profile);
     }
 
     /**
@@ -1072,6 +1076,34 @@ public class EngineService extends Service {
      * Adds the KNHPlus MCP server row once. The profile patch stays user-editable;
      * we only append when the row is absent.
      */
+    /**
+     * dsh 0.2.2-rc.5 creates its first-use workspace under
+     * `<Documents>/deepseek-harness/default-workspace`. On a normal Linux host it
+     * finds Documents via `xdg-user-dir`, a command Android does not ship, so
+     * workspaces (and every session inside them) never get created and the UI
+     * reports a permissions failure. Seed profiles carry the override, but a
+     * profile created by an older build does not. Append the override once,
+     * without touching anything else the user put in the patch file.
+     */
+    private void ensureWorkspaceDocumentsPatch(File profile) {
+        try {
+            File patch = new File(profile, "cordis.patch.yml");
+            if (!patch.isFile()) return;
+            String text = readText(patch);
+            if (text.contains("id: workspace-controller")) return;
+            StringBuilder block = new StringBuilder();
+            if (!text.isEmpty() && !text.endsWith("\n")) block.append('\n');
+            block.append("# Android: no xdg-user-dir; pin the first-use workspace dir.\n")
+                    .append("- id: workspace-controller\n")
+                    .append("  config:\n")
+                    .append("    documentsDirectory: !!js process.env.HOME + '/Documents'\n");
+            writeText(patch, text + block.toString());
+            Log.i(TAG, "added workspace-controller documentsDirectory override");
+        } catch (Exception error) {
+            Log.w(TAG, "cannot add workspace documents override", error);
+        }
+    }
+
     private void ensureKnhPlusPatch(File profile, File runtime) {
         try {
             File patch = new File(profile, "cordis.patch.yml");

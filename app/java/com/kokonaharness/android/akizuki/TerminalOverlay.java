@@ -1,14 +1,14 @@
 package com.kokonaharness.android.akizuki;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -25,6 +25,11 @@ import java.io.File;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.Charset;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -32,12 +37,19 @@ import java.util.Map;
  *
  * It keeps one long-lived bash process from the bundled runtime, so shell state
  * (cwd, exports, aliases) survives between commands, and streams stdout/stderr
- * into a monospace view. The sheet is dismissed by a left swipe or the back
- * key. Nothing in the dsh front-end is modified to make this work.
+ * into a monospace view. The prompt and the input box live inside the same
+ * scrolling console as the output, so it behaves like a real terminal instead
+ * of a text box bolted below a log viewer. The sheet is dismissed by a left
+ * swipe or the back key. Nothing in the dsh front-end is modified.
  */
 final class TerminalOverlay {
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
+    private static final String PREFS = "kha_terminal";
+    private static final String KEY_HISTORY = "history";
+    private static final String KEY_SEEN = "seen";
+    private static final String KEY_LAST_OPEN = "last_open";
+    private static final int MAX_HISTORY = 200;
 
     private final Context context;
     private final FrameLayout host;
@@ -46,6 +58,9 @@ final class TerminalOverlay {
     private final TextView output;
     private final ScrollView scroller;
     private final EditText input;
+
+    private final List<String> history = new ArrayList<String>();
+    private int historyCursor = -1;
 
     private Process process;
     private BufferedWriter writer;
@@ -74,32 +89,22 @@ final class TerminalOverlay {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(title);
 
-        Button copy = new Button(context);
-        copy.setText("复制");
-        copy.setTextSize(12f);
-        copy.setTextColor(0xfff2f4f8);
-        copy.setBackgroundColor(Color.TRANSPARENT);
-        copy.setPadding(dp(6), 0, dp(6), 0);
-        bar.addView(copy);
-        copy.setOnClickListener(new View.OnClickListener() {
+        Button clear = new Button(context);
+        clear.setText("清屏");
+        clear.setTextSize(12f);
+        clear.setTextColor(0xfff2f4f8);
+        clear.setBackgroundColor(Color.TRANSPARENT);
+        clear.setPadding(dp(6), 0, dp(6), 0);
+        bar.addView(clear);
+        clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    ClipboardManager clipboard = (ClipboardManager)
-                            context.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (clipboard != null) {
-                        clipboard.setPrimaryClip(ClipData.newPlainText(
-                                "KHA 终端输出", output.getText()));
-                        ToastCompat.show(context, "已复制终端输出");
-                    }
-                } catch (Throwable error) {
-                    ToastCompat.show(context, "复制失败：" + error.getMessage());
-                }
+                output.setText("");
             }
         });
 
         TextView hint = new TextView(context);
-        hint.setText("左滑 / 返回键退出");
+        hint.setText("回车执行 · 上下键历史 · 左滑退出");
         hint.setTextColor(0xff9aa4b8);
         hint.setTextSize(11f);
         bar.addView(hint);
@@ -121,74 +126,102 @@ final class TerminalOverlay {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        // One console surface: the output and the input line share the same
+        // background, padding and monospace font, so the caret reads as the
+        // last line of the terminal rather than a separate form below it.
+        LinearLayout console = new LinearLayout(context);
+        console.setOrientation(LinearLayout.VERTICAL);
+        console.setBackgroundColor(0xff141821);
+        console.setPadding(dp(12), dp(10), dp(12), dp(10));
+
         output = new TextView(context);
-        // The log is usually the thing you want to paste into a bug report.
-        // A plain TextView is not selectable, so long-press never offered the
-        // system copy menu; make it focusable as well, otherwise selection
-        // controllers on some ROMs refuse to start.
+        // Selectable for copying logs. Do NOT make it focusable in touch mode:
+        // that steals focus from the input and silently swallows every command
+        // after the first one on several ROMs.
         output.setTextIsSelectable(true);
-        output.setFocusable(true);
-        output.setFocusableInTouchMode(true);
-        output.setLongClickable(true);
         output.setTypeface(Typeface.MONOSPACE);
         output.setTextSize(12f);
         output.setTextColor(0xffe8ecf4);
-        output.setPadding(dp(12), dp(10), dp(12), dp(10));
-        scroller = new ScrollView(context);
-        scroller.setBackgroundColor(0xff141821);
-        scroller.addView(output, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT));
-        panel.addView(scroller, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        console.addView(output, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(0xff1b202b);
+        LinearLayout inputLine = new LinearLayout(context);
+        inputLine.setOrientation(LinearLayout.HORIZONTAL);
+        inputLine.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView prompt = new TextView(context);
+        prompt.setText("> ");
+        prompt.setTypeface(Typeface.MONOSPACE);
+        prompt.setTextSize(13f);
+        prompt.setTextColor(0xff7ee787);
+        inputLine.addView(prompt, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         input = new EditText(context);
-        input.setHint("输入命令，回车执行");
+        input.setBackgroundResource(0);
         input.setSingleLine(true);
         input.setImeOptions(EditorInfo.IME_ACTION_SEND);
         input.setTypeface(Typeface.MONOSPACE);
         input.setTextSize(13f);
         input.setTextColor(0xfff2f4f8);
-        input.setHintTextColor(0xff7b8699);
-        input.setBackgroundColor(Color.TRANSPARENT);
-        input.setPadding(dp(12), dp(8), dp(4), dp(8));
-        row.addView(input, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button run = new Button(context);
-        run.setText("运行");
-        run.setAllCaps(false);
-        run.setTextSize(12f);
-        run.setTextColor(0xfff2f4f8);
-        run.setBackgroundColor(Color.TRANSPARENT);
-        row.addView(run, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        panel.addView(row, new LinearLayout.LayoutParams(
+        input.setHintTextColor(0xff6b7486);
+        input.setHint("输入命令…");
+        input.setPadding(dp(2), dp(2), dp(2), dp(2));
+        inputLine.addView(input, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        console.addView(inputLine, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        run.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                submit();
-            }
-        });
+        scroller = new ScrollView(context);
+        scroller.setBackgroundColor(0xff141821);
+        scroller.addView(console, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT));
+        panel.addView(scroller, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
-            public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_SEND
                         || actionId == EditorInfo.IME_ACTION_DONE
-                        || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                        && event.getAction() == KeyEvent.ACTION_DOWN)) {
                     submit();
                     return true;
                 }
                 return false;
+            }
+        });
+        input.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    historyPrev();
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    historyNext();
+                    return true;
+                }
+                return false;
+            }
+        });
+        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) scrollEnd();
+            }
+        });
+        // Tapping anywhere on the console puts the caret back where it belongs.
+        output.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                input.requestFocus();
             }
         });
 
@@ -203,9 +236,6 @@ final class TerminalOverlay {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT, Gravity.BOTTOM);
-        // Was dp(72): the sheet stopped short of the top edge, which read as a
-        //半屏 panel. The terminal now owns the whole screen and closes back onto
-        // whatever was underneath — the settings dialog stays alive.
         lp.topMargin = 0;
         sheet.setVisibility(View.GONE);
         host.addView(sheet, lp);
@@ -243,10 +273,30 @@ final class TerminalOverlay {
         shown = true;
         sheet.setVisibility(View.VISIBLE);
         output.setText("");
-        append("[KHA 终端] 已连接内置运行时（bionic 原生）。\n"
-                + "输入命令后回车执行；左滑或按返回键退出本界面。\n"
-                + "可直接运行 dsh、python3、git、pnpm 等内置工具。\n\n");
+        loadHistory();
+        historyCursor = -1;
+        input.setText("");
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        boolean seen = prefs.getBoolean(KEY_SEEN, false);
+        long last = prefs.getLong(KEY_LAST_OPEN, 0L);
+        if (!seen) {
+            append("[KHA 终端] 已连接内置运行时（bionic 原生）。\n"
+                    + "回车执行 · 上下键翻历史 · 左滑或返回键退出。\n"
+                    + "可直接运行 dsh、python3、git、pnpm 等内置工具。\n\n");
+            prefs.edit().putBoolean(KEY_SEEN, true).apply();
+        } else if (last > 0L) {
+            String when = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                    .format(new Date(last));
+            append("[KHA 终端] 上次进入：" + when + "。\n\n");
+        }
+        prefs.edit().putLong(KEY_LAST_OPEN, System.currentTimeMillis()).apply();
         startShell();
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                input.requestFocus();
+            }
+        });
     }
 
     void hide() {
@@ -330,10 +380,38 @@ final class TerminalOverlay {
         }
     }
 
+    private void historyPrev() {
+        if (history.isEmpty()) return;
+        if (historyCursor < 0) historyCursor = history.size();
+        historyCursor--;
+        if (historyCursor < 0) historyCursor = 0;
+        input.setText(history.get(historyCursor));
+        input.setSelection(input.length());
+    }
+
+    private void historyNext() {
+        if (history.isEmpty() || historyCursor < 0) return;
+        historyCursor++;
+        if (historyCursor >= history.size()) {
+            historyCursor = -1;
+            input.setText("");
+        } else {
+            input.setText(history.get(historyCursor));
+            input.setSelection(input.length());
+        }
+    }
+
     private void submit() {
         String command = input.getText().toString().trim();
         input.setText("");
         if (command.length() == 0) return;
+        if (history.isEmpty() || !command.equals(history.get(history.size() - 1))) {
+            history.add(command);
+            if (history.size() > MAX_HISTORY) history.remove(0);
+            saveHistory();
+        }
+        historyCursor = -1;
+        // Echo into the console, exactly like a real shell prompt does.
         append("> " + command + "\n");
         if ("exit".equals(command) || "quit".equals(command)) {
             hide();
@@ -358,9 +436,35 @@ final class TerminalOverlay {
             @Override
             public void run() {
                 output.append(text);
+                scrollEnd();
+            }
+        });
+    }
+
+    private void scrollEnd() {
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
                 scroller.fullScroll(View.FOCUS_DOWN);
             }
         });
+    }
+
+    private void loadHistory() {
+        history.clear();
+        String raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_HISTORY, "");
+        if (raw == null || raw.isEmpty()) return;
+        for (String line : raw.split("\n")) {
+            if (!line.isEmpty()) history.add(line);
+        }
+    }
+
+    private void saveHistory() {
+        StringBuilder raw = new StringBuilder();
+        for (String entry : history) raw.append(entry).append('\n');
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_HISTORY, raw.toString()).apply();
     }
 
     private int dp(float value) {

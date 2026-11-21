@@ -508,7 +508,7 @@ public class MainActivity extends Activity {
         return currentActivity;
     }
 
-    static final String APP_VERSION = "1.2.4";
+    static final String APP_VERSION = "1.2.5";
 
     private EngineService.Listener engineListener;
 

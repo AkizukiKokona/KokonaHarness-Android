@@ -2,3 +2,12 @@
   disabled: true
 - id: session-telemetry-otel
   disabled: true
+# Android has no xdg-user-dir. rc.5's workspace-controller otherwise runs
+# `xdg-user-dir DOCUMENTS` to locate the first-use workspace and throws
+# "system Documents directory is unavailable", so no workspace (and therefore
+# no sessions) can ever be created. Point it at the app's own Documents dir.
+# The !!js expression is evaluated by cordis at load time; HOME is set by the
+# engine to <filesDir>/home.
+- id: workspace-controller
+  config:
+    documentsDirectory: !!js process.env.HOME + '/Documents'
