@@ -233,15 +233,14 @@ rm -rf "$RT/lib/node_modules/sherpa-onnx-linux-x64" \
        "$RT/lib/node_modules/@img/sharp-libvips-linux-x64" \
        "$RT/lib/node_modules/@koromix/koffi-linux-x64"
 
-# When npm install runs on a Windows host (as the current build machine does),
-# npm materialises every win32-x64 optionalDependency into node_modules. None
-# of them can load on Android (Node reports platform "android"), but together
-# they add ~240 MiB of dead weight — libreoffice-kit-win32-x64 alone is 192 MiB.
-# A build on Linux never sees these, which is why the rc.1-era APKs were ~111
-# MiB while the first Windows-built rc.5 APK jumped to 210 MiB. Delete by os/cpu
-# name so the result is host-independent.
+# When npm install runs on a Windows host, npm materialises the win32-x64
+# optionalDependencies into node_modules. None of them can load on Android
+# (Node reports platform "android") and the 1.2.1 runtime did not ship them,
+# yet in the rc.5 install they add ~240 MiB — libreoffice-kit-win32-x64 alone
+# is 192 MiB. Delete them explicitly so the payload is the same regardless of
+# which platform npm ran on. dsh-win32-process is intentionally kept: it was
+# present in the known-good 1.2.1 runtime.
 rm -rf "$RT/lib/node_modules/@deepseek-ai/libreoffice-kit-win32-x64" \
-       "$RT/lib/node_modules/@deepseek-ai/dsh-win32-process" \
        "$RT/lib/node_modules/sherpa-onnx-win-x64" \
        "$RT/lib/node_modules/@img/sharp-win32-x64" \
        "$RT/lib/node_modules/@img/sharp-libvips-win32-x64" \
