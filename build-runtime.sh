@@ -233,6 +233,22 @@ rm -rf "$RT/lib/node_modules/sherpa-onnx-linux-x64" \
        "$RT/lib/node_modules/@img/sharp-libvips-linux-x64" \
        "$RT/lib/node_modules/@koromix/koffi-linux-x64"
 
+# When npm install runs on a Windows host (as the current build machine does),
+# npm materialises every win32-x64 optionalDependency into node_modules. None
+# of them can load on Android (Node reports platform "android"), but together
+# they add ~240 MiB of dead weight — libreoffice-kit-win32-x64 alone is 192 MiB.
+# A build on Linux never sees these, which is why the rc.1-era APKs were ~111
+# MiB while the first Windows-built rc.5 APK jumped to 210 MiB. Delete by os/cpu
+# name so the result is host-independent.
+rm -rf "$RT/lib/node_modules/@deepseek-ai/libreoffice-kit-win32-x64" \
+       "$RT/lib/node_modules/@deepseek-ai/dsh-win32-process" \
+       "$RT/lib/node_modules/sherpa-onnx-win-x64" \
+       "$RT/lib/node_modules/@img/sharp-win32-x64" \
+       "$RT/lib/node_modules/@img/sharp-libvips-win32-x64" \
+       "$RT/lib/node_modules/@koromix/koffi-win32-x64" \
+       "$RT/lib/node_modules/@vscode/ripgrep-win32-x64" \
+       "$RT/lib/node_modules/node-addon-require-builtin-win32-x64-msvc"
+
 # Office conversion is unavailable on Android: libreoffice-kit rejects
 # platform "android" before any engine loads, so the 146 MB WASM payload is
 # dead weight.

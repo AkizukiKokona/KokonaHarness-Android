@@ -170,7 +170,7 @@ DSH 的插件由两半组成：浏览器里的界面（client）和 Node 侧的�
 | 界面 | 复用**官方 DSH Web UI**（WebView）+ 移动端定制 | 自研 **Flutter 原生界面**，可切网页版 |
 | 连回电脑 | 暂未提供 | **SSH / DSH Remote** |
 | 手机操控的授权 | **十项能力**各自 allow / ask / deny，ask 走原生确认闸门 | 三档确认（每次询问 / 本任务 / 始终），敏感操作默认交还用户 |
-| 运行环境形态 | KokonaRuntime 快照压缩约 209 MiB、解压约 1.14 GiB，整包全量替换 | 首次本机环境建议预留约 2 GB，arm64 APK 约 210 MiB |
+| 运行环境形态 | KokonaRuntime 快照压缩约 110 MiB、解压约 950 MiB，整包全量替换 | 首次本机环境建议预留约 1.5 GB，arm64 APK 约 115 MiB |
 | 获取方式 | 源码发布，自行构建 | Release 提供 arm64 APK 与完整使用文档 |
 
 > 表中体积与占用取自各自公开记录中的构建数据，会随版本变化。
@@ -389,7 +389,7 @@ KokonaHarness-Android/
 <details>
 <summary>展开开发记录</summary>
 
-**1.2.5（本次）**：默认工作区修复 + 终端交互。① **根因**：DSH 0.2.2-rc.5 用 `xdg-user-dir DOCUMENTS` 定位首次工作区（`<Documents>/deepseek-harness/default-workspace`），Android runtime 没有这个命令 → 抛 `system Documents directory is unavailable` → 工作区建不出来，会话/主题读不到，前端反复重试导致卡顿。真机证据：`workspace.json` 里 `initialized:true`、`workspaceIds:[]`，且 `.dsh/workspaces/` 从不存在。② **修复**：在 `cordis.patch.yml` 给 `workspace-controller` 注入 `documentsDirectory: !!js process.env.HOME + '/Documents'`；新 profile 由 seed 提供，老 profile 由 `ensureWorkspaceDocumentsPatch()` 幂等补入（不动用户自己的 patch 内容）。runtime 内容未变，故不重解压。③ **终端**：提示符与输入输出同区、回车执行、上下键历史且跨会话持久化、复制按钮换清屏、首次提示只显示一次并打印上次进入时间。版本 1.2.5 / 163。
+**1.2.5（本次）**：默认工作区修复 + 终端交互。① **根因**：DSH 0.2.2-rc.5 用 `xdg-user-dir DOCUMENTS` 定位首次工作区（`<Documents>/deepseek-harness/default-workspace`），Android runtime 没有这个命令 → 抛 `system Documents directory is unavailable` → 工作区建不出来，会话/主题读不到，前端反复重试导致卡顿。真机证据：`workspace.json` 里 `initialized:true`、`workspaceIds:[]`，且 `.dsh/workspaces/` 从不存在。② **修复**：在 `cordis.patch.yml` 给 `workspace-controller` 注入 `documentsDirectory: !!js process.env.HOME + '/Documents'`；新 profile 由 seed 提供，老 profile 由 `ensureWorkspaceDocumentsPatch()` 幂等补入（不动用户自己的 patch 内容）。runtime 内容未变，故不重解压。③ **终端**：提示符与输入输出同区、回车执行、上下键历史且跨会话持久化、复制按钮换清屏、首次提示只显示一次并打印上次进入时间。版本 1.2.5 / 163。**④ 体积修复**：APK 从 210 MiB 回落到约 139 MiB。根因是这次 rc.5 在 Windows 上 `npm install`，npm 把 win32-x64 的 optionalDependencies 全装进 node_modules（`libreoffice-kit-win32-x64` 192 MiB、`sherpa-onnx-win-x64` 23 MiB、`sharp-win32-x64` 19 MiB 等约 240 MiB），1.2.1 在非 Windows 环境构建时这些包根本不会落地。build-runtime.sh 现在显式删除全部 win32 平台包，构建结果与宿主平台无关；runtime r54 触发重解压以拿到瘦身后的快照。
 
 **1.2.4**：数据目录误重置修复。**1.2.4**：数据目录误重置修复。此前 `resetDshStateIfUnwritable` 在判定 `.dsh` 树里有文件不可写时，会把整个目录改名搬到 `.dsh.reset.<时间戳>`，然后**顺手删掉这个备份**——用户会话、主题、自定义设置与插件配置一次性丢失，且每次启动都可能重复。现在备份**永久保留**，路径写入偏好并在设置页「关于 KHA」显示，不再自动删除。另外原生 launcher 补上 `OPENSSL_CONF`：此前每个经 launcher 启动的 node 都会去读编译进 libcrypto 的 Termux 路径 `/data/data/com.termux/files/usr/etc/tls/openssl.cnf`，被拒绝后向 engine.log 刷 OpenSSL configuration error，现在指向运行时自带的 `etc/tls/openssl.cnf`。**③ 终端输出**：内置终端的日志区现在支持系统长按选择/复制，标题栏另加「复制」一键复制全部输出。运行时升到 r52，只为把重编的 launcher 打进快照（覆盖安装会重解压一次）。
 
@@ -456,7 +456,7 @@ KokonaHarness-Android/
 - DSH：**0.2.2-rc.5**
 - KokonaRuntime：**dsh-0.2.2-rc.5-r52**
 - 平台：Android 8.1+（API 27）/ arm64-v8a / `targetSdk 28`
-- KokonaRuntime 快照 `runtime.tar.zst` 约 209 MiB、解压约 1.14 GiB（不入库，随 Release 的 APK 分发）
+- KokonaRuntime 快照 `runtime.tar.zst` 约 110 MiB、解压约 950 MiB（不入库，随 Release 的 APK 分发）
 - 仓库：public · Release 以当前版本为准，跳过此前所有版本
 
 **1.2.1**：两件事。**① 更正文档性能数据**：此前 README 与 `glibc-runtime/SKILL.md` 里的性能数字来自在 shell 内对循环计时——shell 自身约 35ms 的启动开销被算进了被测程序，数值整体虚高，属测量方法污染，已全部作废。现按 r46 外部计时（父进程记 `fork`+`exec` 到子进程退出，20 次均值，已扣除 1.9ms/次循环固定开销）重写：**bionic 基线 21.8ms、`--exec` 17.9ms、裸名 16.6ms**，结论是 **`kokona-grun` 启动已快于系统原生 bionic 程序**。「裸 loader 约 6ms」保留但注明是跳过 launcher 的理论下限；24/26ms 等旧值标注为不同设备/计时方式的结果。**② 界面样式补齐**：简洁模式现在一次关掉三样——自定义背景、磨砂（`backdrop-filter`）、以及自定义图标（桌面图标切回 DSH 默认鲸鱼图标，用两个 `<activity-alias>` 互斥启用实现，无需重装）；默认样式下同一栏新增「上传图片」（系统选图，自动缩到长边 1280px、JPEG 84 存入 App 私有目录，经 bridge 以 data URL 注入 `#kokona-bg`）与「恢复默认心夏喵」。运行时 r49（仅为让升级用户拿到更正后的 SKILL.md）。
