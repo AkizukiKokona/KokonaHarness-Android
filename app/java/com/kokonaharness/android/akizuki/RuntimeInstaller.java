@@ -34,7 +34,7 @@ public final class RuntimeInstaller {
     // pre-plugin settings UI inside it, so devices that installed it kept that
     // tree and our later kha-setthings bundle ended up layered on top of the
     // old files. r34 forces the one full re-extract that clears the overlap.
-    public static final String RUNTIME_VERSION = "dsh-0.2.2-rc.5-r54";
+    public static final String RUNTIME_VERSION = "dsh-0.2.2-rc.5-r55";
 
     /**
      * The DSH release inside the runtime, without the packaging suffix: the boot
@@ -267,6 +267,18 @@ public final class RuntimeInstaller {
         }
         makeExecutable(new File(dir,
                 "lib/node_modules/@pnpm/exe.android-arm64/pnpm"));
+        // node-pty 1.2.0 exec()s spawn-helper directly; Windows tar drops exec bits.
+        makeExecutable(new File(dir,
+                "lib/node_modules/node-pty/prebuilds/android-arm64/spawn-helper"));
+        makeExecutable(new File(dir,
+                "lib/node_modules/node-pty/prebuilds/linux-arm64/spawn-helper"));
+        makeExecutable(new File(dir,
+                "lib/node_modules/@vscode/ripgrep-android-arm64/bin/rg"));
+        File[] glibcBin = new File(dir, "kokona-glibc/bin").listFiles();
+        if (glibcBin != null) {
+            for (File file : glibcBin) if (file.isFile()) makeExecutable(file);
+        }
+        makeExecutable(new File(dir, "kokona-glibc/lib/ld-linux-aarch64.so.1"));
         // The CPython launcher is a thin executable (it links libpython3.15.so
         // and lives under python/bin/, not bin/), so the bin/* sweep above does
         // not touch it. Without this, python/python3/python3.15 fail with

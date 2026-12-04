@@ -121,7 +121,9 @@ public class EngineService extends Service {
             SETTHINGS_BUNDLE,
     };
     private static final String SAFE_MODE_PATCH =
-            "- id: otel\n  disabled: true\n- id: session-telemetry-otel\n  disabled: true\n";
+            "- id: otel\n  disabled: true\n- id: session-telemetry-otel\n  disabled: true\n"
+            + "- id: workspace-controller\n  config:\n"
+            + "    documentsDirectory: !!js process.env.HOME + '/Documents'\n";
 
     private static final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
     private static final Object PUBLISH_LOCK = new Object();
@@ -370,8 +372,6 @@ public class EngineService extends Service {
             });
             step = "runtime-patch";
             ensureRuntimePatch();
-            step = "official-settings";
-            restoreOfficialSettings();
             step = "setthings-bundle";
             installSetthingsBundle();
             step = "seed-profile";

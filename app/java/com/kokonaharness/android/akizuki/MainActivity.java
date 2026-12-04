@@ -119,8 +119,9 @@ public class MainActivity extends Activity {
             // unresponsive inside the settings overlay.
             "var hasModal=false,m=null,n=document.querySelectorAll('[role=\"dialog\"]');" +
             "for(var i=0;i<n.length;i++){if(vis(n[i])){m=n[i];break;}}" +
-            "hasModal=!!m;if(hasModal!==modalState){modalState=hasModal;" +
-            "setAttr(root,'data-kn-modal',hasModal?'1':'0');}};" +
+            "hasModal=!!m;if(hasModal!==modalState){var wasModal=modalState;modalState=hasModal;" +
+            "setAttr(root,'data-kn-modal',hasModal?'1':'0');" +
+            "if(hasModal&&!wasModal&&window.__KOKONA_UI_PROBE__)setTimeout(window.__KOKONA_UI_PROBE__,120);}};" +
             // dsh-better-sidebar sizes its panel host with `height:100dvh` and then
             // verifies the host covers the viewport: it compares the measured box
             // against `window.innerHeight` and, on a mismatch wider than 8px, flips
@@ -132,27 +133,22 @@ public class MainActivity extends Activity {
             // comes back torn and stops responding to taps.
             // Feeding the host the live viewport height makes the check pass, so
             // the per-frame repair loop never starts. Only write when it differs.
-            "var dockH=-1;" +
+            "var dockH=-1,dockApplied=false;" +
             "var fitDock=function(){try{var h=window.innerHeight;" +
-            "if(h===dockH)return;dockH=h;" +
+            "if(h===dockH&&dockApplied)return;" +
             "var nodes=document.querySelectorAll('[data-dsh-panel-host]');" +
+            "if(nodes.length===0){dockApplied=false;return;}" +
             "for(var i=0;i<nodes.length;i++){" +
             "if(nodes[i].getAttribute('data-kn-h')===String(h))continue;" +
             "nodes[i].setAttribute('data-kn-h',String(h));" +
-            "nodes[i].style.height=h+'px';}}catch(e){}};" +
-            "window.addEventListener('resize',fitDock);" +
-            "if(window.visualViewport){window.visualViewport.addEventListener('resize',fitDock);}" +
-            // The host is inserted by the plugin well after page load, so pick it up
-            // as soon as it appears rather than waiting for the next resize.
-            "var dockObs=null;" +
-            "var watchDock=function(){try{if(dockObs||!document.body)return;" +
-            "dockObs=new MutationObserver(function(){fitDock();});" +
-            "dockObs.observe(document.body,{childList:true,subtree:true});" +
-            "}catch(e){}};" +
-            "watchDock();" +
+            "nodes[i].style.height=h+'px';}" +
+            "dockH=h;dockApplied=true;}catch(e){}};" +
+            "var onResizeDock=function(){dockApplied=false;fitDock();};" +
+            "window.addEventListener('resize',onResizeDock);" +
+            "if(window.visualViewport){window.visualViewport.addEventListener('resize',onResizeDock);}" +
             "var raf=window.requestAnimationFrame||function(f){return setTimeout(f,50);};" +
             "var queued=false;var syncSoon=function(){if(queued)return;queued=true;" +
-            "raf(function(){queued=false;syncSb();});};" +
+            "raf(function(){queued=false;syncSb();fitDock();});};" +
             // Brand mark on the collapsed-sidebar leading button.
             //
             // This is deliberately the 1.0.37 behaviour, restored verbatim: one
@@ -278,11 +274,10 @@ public class MainActivity extends Activity {
             //   * the drawer's own mask is dimmed and blurred, so the content
             //     behind is visibly *behind glass* rather than just dimmer.
             "'[data-sidebar-drawer] .pI_x6G_sidebarCol{background:rgba(246,247,252,.58)!important;" +
-            "-webkit-backdrop-filter:blur(22px) saturate(150%)!important;" +
-            "backdrop-filter:blur(22px) saturate(150%)!important;" +
+            "-webkit-backdrop-filter:blur(12px) saturate(150%)!important;" +
+            "backdrop-filter:blur(12px) saturate(150%)!important;" +
             "box-shadow:0 8px 32px rgba(15,17,26,.18)!important;}'+" +
-            "'[data-sidebar-drawer] .pI_x6G_drawerMask{background:rgba(12,14,22,.26)!important;" +
-            "-webkit-backdrop-filter:blur(2px)!important;backdrop-filter:blur(2px)!important;}'+" +
+            "'[data-sidebar-drawer] .pI_x6G_drawerMask{background:rgba(12,14,22,.26)!important;}'+" +
             // The drawer leaves the app's own backdrop visible, so the dark
             // palette needs its own fill; the blur itself is colour-neutral.
             "'body[data-ds-dark-theme] .pI_x6G_frame[data-sidebar-drawer] " +
@@ -290,8 +285,8 @@ public class MainActivity extends Activity {
             "'body[data-ds-dark-theme] [data-sidebar-drawer] .pI_x6G_drawerMask{" +
             "background:rgba(0,0,0,.42)!important;}'+" +
             "'[role=\"dialog\"] .VOzbGW_panel,[aria-modal=\"true\"] .VOzbGW_panel{" +
-            "-webkit-backdrop-filter:blur(22px) saturate(140%)!important;" +
-            "backdrop-filter:blur(22px) saturate(140%)!important;}'+" +
+            "-webkit-backdrop-filter:blur(12px) saturate(140%)!important;" +
+            "backdrop-filter:blur(12px) saturate(140%)!important;}'+" +
             // The panel paints its surface with ::before at 82%; dropping it to
             // 70% is what lets the blurred backdrop read through instead of
             // being covered by a near-opaque sheet.
@@ -423,7 +418,6 @@ public class MainActivity extends Activity {
             "if(window.KokonaBridge&&KokonaBridge.uiProbe)KokonaBridge.uiProbe(JSON.stringify(out));" +
             "}catch(e){}};" +
             "setTimeout(window.__KOKONA_UI_PROBE__,2500);" +
-            "setInterval(window.__KOKONA_UI_PROBE__,4000);" +
             // No permanent timer here. The observers above already fire on the
             // mutations that matter, and a 1.2s poll re-ran the dialog scan — and
             // with it a forced layout — forever, which fought the sidebar's own
@@ -508,7 +502,7 @@ public class MainActivity extends Activity {
         return currentActivity;
     }
 
-    static final String APP_VERSION = "1.2.5";
+    static final String APP_VERSION = "1.2.6";
 
     private EngineService.Listener engineListener;
 

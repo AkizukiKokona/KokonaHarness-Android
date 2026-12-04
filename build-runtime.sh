@@ -193,8 +193,7 @@ cp -a "$NODE_MODULES/." "$RT/lib/node_modules/"
 # (hundreds of MB after a big upgrade) and would otherwise be packed into the
 # snapshot. Only the scoped and top-level dot dirs are affected; real packages
 # never start with a dot.
-find "$RT/lib/node_modules" -maxdepth 1 -name '.*' -type d -exec rm -rf {} + 2>/dev/null || true
-find "$RT/lib/node_modules/@deepseek-ai" -maxdepth 1 -name '.*' -type d -exec rm -rf {} + 2>/dev/null || true
+find "$RT/lib/node_modules" -mindepth 1 -maxdepth 2 -name '.*' -type d -exec rm -rf {} + 2>/dev/null || true
 
 rm -rf "$RT/lib/node_modules/.bin"
 find "$RT/lib/node_modules" -type l -delete
@@ -249,22 +248,25 @@ rm -rf "$RT/lib/node_modules/@deepseek-ai/libreoffice-kit-win32-x64" \
        "$RT/lib/node_modules/node-addon-require-builtin-win32-x64-msvc"
 
 # Office conversion is unavailable on Android: libreoffice-kit rejects
-# platform "android" before any engine loads, so the 146 MB WASM payload is
-# dead weight.
-rm -rf "$RT/lib/node_modules/@deepseek-ai/libreoffice-kit-wasm"
+# platform "android" before any engine loads, so the 146 MB WASM payload and
+# desktop frame-forwarding native binaries are dead weight.
+rm -rf "$RT/lib/node_modules/@deepseek-ai/libreoffice-kit-wasm" \
+       "$RT/lib/node_modules/@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds"
 
-# node-pty ships glibc/desktop prebuilds; Android uses the N-API build in
-# prebuilds/android-arm64 produced by build-nodepty.sh.
+# node-pty ships glibc/desktop prebuilds and Windows ConPTY binaries; Android
+# uses the N-API build in prebuilds/android-arm64 produced by build-nodepty.sh.
 rm -rf "$RT/lib/node_modules/node-pty/prebuilds/darwin-arm64" \
        "$RT/lib/node_modules/node-pty/prebuilds/darwin-x64" \
        "$RT/lib/node_modules/node-pty/prebuilds/linux-x64" \
        "$RT/lib/node_modules/node-pty/prebuilds/win32-arm64" \
-       "$RT/lib/node_modules/node-pty/prebuilds/win32-x64"
+       "$RT/lib/node_modules/node-pty/prebuilds/win32-x64" \
+       "$RT/lib/node_modules/node-pty/third_party/conpty"
 
-# rc.5 ships TypeScript sources and a docs tree inside the published package
-# (7.2 MB unpacked versus 130 KB for the rc.1 shell). Node never reads either at
-# runtime; only lib/ and package.json are loaded.
-rm -rf "$RT/lib/node_modules/@deepseek-ai/dsh/src" \
+# rc.5 ships TypeScript sources and docs inside @deepseek-ai/dsh* packages.
+# Node never reads either at runtime; only lib/ and package.json are loaded.
+rm -rf "$RT/lib/node_modules/@deepseek-ai"/dsh*/src \
+       "$RT/lib/node_modules/@deepseek-ai"/dsh*/docs \
+       "$RT/lib/node_modules/@deepseek-ai/dsh/src" \
        "$RT/lib/node_modules/@deepseek-ai/dsh/docs"
 
 # Runtime never executes TypeScript declarations or the duplicated zod
@@ -366,7 +368,12 @@ chmod 0755 "$RT/python/bin/python3.15"
 # Release-blocking guard: the thin CPython launcher must ship executable, or
 # python/python3/pip return rc=126 on device. The exec bit is otherwise easy
 # to lose because it lives under python/bin/, outside the device's bin/* sweep.
-test -x "$RT/python/bin/python3.15" || die "python launcher not executable: $RT/python/bin/python3.15"
+# On Windows/NTFS (MSYS), chmod does not persist Unix exec bits; device-side
+# RuntimeInstaller.ensureExecutables() sets 0755 on every boot.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) test -f "$RT/python/bin/python3.15" || die "missing python launcher: $RT/python/bin/python3.15" ;;
+  *)                    test -x "$RT/python/bin/python3.15" || die "python launcher not executable: $RT/python/bin/python3.15" ;;
+esac
 
 # R1: the extension modules _sqlite3/_ssl/_hashlib are linked against
 # CPython's own sqlite3/openssl, named libsqlite3_python.so / libssl_python.so
@@ -504,6 +511,11 @@ node "$ROOT/tools/patch-dshmarket-sidebar.mjs" "$RT"
 # Kokona wording for the new-conversation hero (English headline + Preview).
 node "$ROOT/tools/patch-kokona-branding.mjs" "$RT"
 
+# Android compatibility patches (hard-link fallbacks, O_RDONLY dir-fsync
+# tolerance, workspace-controller Documents fallback, flock fallback, and
+# dsh-web-frontend KokonaBridge/background shim).
+node "$ROOT/tools/patch-android-compat.mjs" "$RT" "$ROOT/app/assets/kokona-bg.jpg"
+
 # KNHPlus: Android-only MCP server (accessibility UI automation, notifications,
 # media/volume/brightness, TTS) plus the bundled skill that documents it.
 mkdir -p "$RT/lib/node_modules/knhplus-mcp" "$RT/skills"
@@ -516,17 +528,27 @@ cp -a "$ROOT/runtime-skills/." "$RT/skills/"
 find "$RT/lib/node_modules" -type d \
   \( -name test -o -name tests -o -name __tests__ -o -name .github \) \
   -prune -exec rm -rf {} + 2>/dev/null || true
-find "$RT/lib/node_modules" \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" \) \
+find "$RT/lib/node_modules" \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.map" \) \
   -delete 2>/dev/null || true
 rm -rf "$RT/lib/node_modules/zod/src" "$RT/lib/node_modules/openai/src"
 
-# Pre-seeded profile overrides: telemetry rows need packages we trimmed.
+# Pre-seeded profile overrides: telemetry rows need packages we trimmed, and
+# Android has no xdg-user-dir so workspace-controller needs documentsDirectory.
 mkdir -p "$ROOT/app/assets/seed"
 cat > "$ROOT/app/assets/seed/cordis.patch.yml" <<'YAML'
 - id: otel
   disabled: true
 - id: session-telemetry-otel
   disabled: true
+# Android has no xdg-user-dir. rc.5's workspace-controller otherwise runs
+# `xdg-user-dir DOCUMENTS` to locate the first-use workspace and throws
+# "system Documents directory is unavailable", so no workspace (and therefore
+# no sessions) can ever be created. Point it at the app's own Documents dir.
+# The !!js expression is evaluated by cordis at load time; HOME is set by the
+# engine to <filesDir>/home.
+- id: workspace-controller
+  config:
+    documentsDirectory: !!js process.env.HOME + '/Documents'
 YAML
 
 # Kokona glibc runtime: self-built glibc 2.44 (termux patchset, native ELF

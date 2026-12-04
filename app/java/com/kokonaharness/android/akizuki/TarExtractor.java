@@ -90,7 +90,7 @@ public final class TarExtractor {
                 } finally {
                     out.close();
                 }
-                chmod(target, mode);
+                chmod(target, mode | 0600);
             } else if (type == '2') {
                 // Snapshot archives are built without symlinks; tolerate and skip.
                 skip(tar, size);

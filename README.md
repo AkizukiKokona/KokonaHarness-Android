@@ -15,7 +15,7 @@
 - **它真的能动手。** 读屏幕、点按钮、看通知、截图、改音量亮度——十项能力各有独立的「允许 / 询问 / 关闭」，其中悬浮窗可以先让插件把桌宠画到桌面之上。
 - **装一次，之后不用管。** 运行时随包分发，升级先解到临时目录再原子替换，不会留下半套。
 
-> Android 8.1+ · arm64 · 当前 **1.2.5**（163）· 内置 DSH **0.2.2-rc.5** / **KokonaRuntime r54**
+> Android 8.1+ · arm64 · 当前 **1.2.6**（164）· 内置 DSH **0.2.2-rc.5** / **KokonaRuntime r55**
 
 ## 实测性能：手表上的启动开销
 
@@ -389,7 +389,9 @@ KokonaHarness-Android/
 <details>
 <summary>展开开发记录</summary>
 
-**1.2.5（本次）**：默认工作区修复 + 终端交互。① **根因**：DSH 0.2.2-rc.5 用 `xdg-user-dir DOCUMENTS` 定位首次工作区（`<Documents>/deepseek-harness/default-workspace`），Android runtime 没有这个命令 → 抛 `system Documents directory is unavailable` → 工作区建不出来，会话/主题读不到，前端反复重试导致卡顿。真机证据：`workspace.json` 里 `initialized:true`、`workspaceIds:[]`，且 `.dsh/workspaces/` 从不存在。② **修复**：在 `cordis.patch.yml` 给 `workspace-controller` 注入 `documentsDirectory: !!js process.env.HOME + '/Documents'`；新 profile 由 seed 提供，老 profile 由 `ensureWorkspaceDocumentsPatch()` 幂等补入（不动用户自己的 patch 内容）。③ **终端**：提示符与输入输出同区、回车执行、上下键历史且跨会话持久化、复制按钮换清屏、首次提示只显示一次并打印上次进入时间。版本 1.2.5 / 163。**④ 体积修复**：APK 从 210 MiB 回落到约 139 MiB。根因是这次 rc.5 在 Windows 上 `npm install`，npm 把 win32-x64 的 optionalDependencies 全装进 node_modules（`libreoffice-kit-win32-x64` 192 MiB、`sherpa-onnx-win-x64` 23 MiB、`sharp-win32-x64` 19 MiB 等约 240 MiB）；已验证可跑的 1.2.1 runtime 里没有这些包。build-runtime.sh 现在显式删除这批 win32 平台包，构建结果不再取决于 npm 当时装了哪些平台包；runtime 升到 r54 触发重解压，让老用户拿到瘦身后的快照。
+**1.2.6（本次）**：修复性能下降、权限错误与无法启动。① **根因**：1.2.2 起重新 `npm install` DSH rc.5，覆盖了 1.2.1 打在 `node_modules/@deepseek-ai/*` 里的 Android 兼容补丁（应用私有目录不支持 `link()`、祖先目录不可读导致目录 fsync 报 EACCES、无 `xdg-user-dir`），附件/会话/文件写入因此报权限错误。现由 `tools/patch-android-compat.mjs` 在每次构建时幂等重打（fs-local、attachment-local、session-persistence-jsonl、storage-json、workspace-controller、flock、web-frontend）。② `build-runtime.sh` 每次打包会冲掉 seed 里的 `workspace-controller` 配置，已写进 heredoc，安全模式补丁同步补上。③ 移除每次启动用旧版设置页 `client.js` 覆盖 rc.5 的做法。④ 补全 `spawn-helper`、`rg`、glibc 工具的执行位，解包文件一律至少 0600。⑤ 性能：WebView 注入脚本去掉全文档 MutationObserver 与 4 秒常驻轮询，毛玻璃模糊半径 22→12px。⑥ 体积：清理所有 `@*` 作用域的 npm staging 隐藏目录、Windows ConPTY、桌面 frame-forwarding、`dsh*` 的 src/docs 与 `.map`，runtime 103 MiB / APK 约 103 MiB。运行时 r55，覆盖安装会重解压一次。
+
+**1.2.5**：默认工作区修复 + 终端交互。① **根因**：DSH 0.2.2-rc.5 用 `xdg-user-dir DOCUMENTS` 定位首次工作区（`<Documents>/deepseek-harness/default-workspace`），Android runtime 没有这个命令 → 抛 `system Documents directory is unavailable` → 工作区建不出来，会话/主题读不到，前端反复重试导致卡顿。真机证据：`workspace.json` 里 `initialized:true`、`workspaceIds:[]`，且 `.dsh/workspaces/` 从不存在。② **修复**：在 `cordis.patch.yml` 给 `workspace-controller` 注入 `documentsDirectory: !!js process.env.HOME + '/Documents'`；新 profile 由 seed 提供，老 profile 由 `ensureWorkspaceDocumentsPatch()` 幂等补入（不动用户自己的 patch 内容）。③ **终端**：提示符与输入输出同区、回车执行、上下键历史且跨会话持久化、复制按钮换清屏、首次提示只显示一次并打印上次进入时间。版本 1.2.5 / 163。**④ 体积修复**：APK 从 210 MiB 回落到约 139 MiB。根因是这次 rc.5 在 Windows 上 `npm install`，npm 把 win32-x64 的 optionalDependencies 全装进 node_modules（`libreoffice-kit-win32-x64` 192 MiB、`sherpa-onnx-win-x64` 23 MiB、`sharp-win32-x64` 19 MiB 等约 240 MiB）；已验证可跑的 1.2.1 runtime 里没有这些包。build-runtime.sh 现在显式删除这批 win32 平台包，构建结果不再取决于 npm 当时装了哪些平台包；runtime 升到 r54 触发重解压，让老用户拿到瘦身后的快照。
 
 **1.2.4**：数据目录误重置修复。此前 `resetDshStateIfUnwritable` 在判定 `.dsh` 树里有文件不可写时，会把整个目录改名搬到 `.dsh.reset.<时间戳>`，然后**顺手删掉这个备份**——用户会话、主题、自定义设置与插件配置一次性丢失，且每次启动都可能重复。现在备份**永久保留**，路径写入偏好并在设置页「关于 KHA」显示，不再自动删除。另外原生 launcher 补上 `OPENSSL_CONF`：此前每个经 launcher 启动的 node 都会去读编译进 libcrypto 的 Termux 路径 `/data/data/com.termux/files/usr/etc/tls/openssl.cnf`，被拒绝后向 engine.log 刷 OpenSSL configuration error，现在指向运行时自带的 `etc/tls/openssl.cnf`。**③ 终端输出**：内置终端的日志区现在支持系统长按选择/复制，标题栏另加「复制」一键复制全部输出。运行时升到 r52，只为把重编的 launcher 打进快照（覆盖安装会重解压一次）。
 
@@ -452,9 +454,9 @@ KokonaHarness-Android/
 
 ## 版本
 
-- App：**1.2.5**（versionCode 163）
+- App：**1.2.6**（versionCode 164）
 - DSH：**0.2.2-rc.5**
-- KokonaRuntime：**dsh-0.2.2-rc.5-r54**
+- KokonaRuntime：**dsh-0.2.2-rc.5-r55**
 - 平台：Android 8.1+（API 27）/ arm64-v8a / `targetSdk 28`
 - KokonaRuntime 快照 `runtime.tar.zst` 约 110 MiB、解压约 950 MiB（不入库，随 Release 的 APK 分发）
 - 仓库：public · Release 以当前版本为准，跳过此前所有版本
