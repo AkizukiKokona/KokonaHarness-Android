@@ -15,7 +15,7 @@
 - **它真的能动手。** 读屏幕、点按钮、看通知、截图、改音量亮度——十项能力各有独立的「允许 / 询问 / 关闭」，其中悬浮窗可以先让插件把桌宠画到桌面之上。
 - **装一次，之后不用管。** 运行时随包分发，升级先解到临时目录再原子替换，不会留下半套。
 
-> Android 8.1+ · arm64 · 当前 **1.2.8**（166）· 内置 DSH **0.2.2-rc.5** / **KokonaRuntime r55**
+> Android 8.1+ · arm64 · 当前 **1.2.9**（167）· 内置 DSH **0.2.2-rc.5** / **KokonaRuntime r55**
 
 ## 实测性能：手表上的启动开销
 
@@ -343,7 +343,7 @@ ANDROID_SDK_ROOT=/workspace/build/android-sdk ./build.sh
 ```
 KokonaHarness-Android/
 ├── app/
-│   ├── AndroidManifest.xml        # versionCode 166 / versionName 1.2.8
+│   ├── AndroidManifest.xml        # versionCode 167 / versionName 1.2.9
 │   ├── java/com/kokonaharness/android/akizuki/
 │   │   ├── MainActivity.java      # WebView、KokonaBridge、SHIM、生命周期
 │   │   ├── EngineService.java     # 前台服务、引擎进程、profile 与启动自愈补丁
@@ -389,7 +389,7 @@ KokonaHarness-Android/
 <details>
 <summary>展开开发记录</summary>
 
-**1.2.8**：恢复左侧栏展开时的心夏签名与 HARNESS 字标，以及窄栏的 K 标志。
+**1.2.9**：修复 GH 本地账号登录 popup：显式启用第一方与第三方 Cookie；provider 页面调用 `window.close()` 时不再由宿主立即销毁 WebView，登录成功仅在 DSH `/dsh/authorized` 结果页加载后关闭，避免 callback/exchange 竞态并保留可读的失败页。新增认证 popup 静态回归门禁。**1.2.8**：恢复左侧栏展开时的心夏签名与 HARNESS 字标，以及窄栏的 K 标志。
 
 **1.2.7**：修复 GH 本地账号授权弹窗提前关闭导致持续登录失败；OAuth 回调到达后继续等待 DSH 完成 token exchange 与授权页完整加载，失败页面仍可自行关闭。修复 runtime 升级目录切换失败时删除旧 runtime、以及版本标记写入失败时遗留新旧状态的问题，切换失败会保留或恢复旧版。添加认证导航回归检查，随 APK 构建执行。**1.2.6**：修复性能下降、权限错误与无法启动。① **根因**：1.2.2 起重新 `npm install` DSH rc.5，覆盖了 1.2.1 打在 `node_modules/@deepseek-ai/*` 里的 Android 兼容补丁（应用私有目录不支持 `link()`、祖先目录不可读导致目录 fsync 报 EACCES、无 `xdg-user-dir`），附件/会话/文件写入因此报权限错误。现由 `tools/patch-android-compat.mjs` 在每次构建时幂等重打（fs-local、attachment-local、session-persistence-jsonl、storage-json、workspace-controller、flock、web-frontend）。② `build-runtime.sh` 每次打包会冲掉 seed 里的 `workspace-controller` 配置，已写进 heredoc，安全模式补丁同步补上。③ 移除每次启动用旧版设置页 `client.js` 覆盖 rc.5 的做法。④ 补全 `spawn-helper`、`rg`、glibc 工具的执行位，解包文件一律至少 0600。⑤ 性能：WebView 注入脚本去掉全文档 MutationObserver 与 4 秒常驻轮询，毛玻璃模糊半径 22→12px。⑥ 体积：清理所有 `@*` 作用域的 npm staging 隐藏目录、Windows ConPTY、桌面 frame-forwarding、`dsh*` 的 src/docs 与 `.map`，runtime 103 MiB / APK 约 103 MiB。运行时 r55，覆盖安装会重解压一次。
 

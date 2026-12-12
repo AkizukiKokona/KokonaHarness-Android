@@ -486,6 +486,7 @@ public class MainActivity extends Activity {
     private TextView safeBanner;
     private WebView authWeb;
     private View authClose;
+    private Runnable authClosePending;
     private TerminalOverlay terminalOverlay;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -513,7 +514,7 @@ public class MainActivity extends Activity {
         return currentActivity;
     }
 
-    static final String APP_VERSION = "1.2.8";
+    static final String APP_VERSION = "1.2.9";
 
     private EngineService.Listener engineListener;
 
@@ -937,10 +938,17 @@ public class MainActivity extends Activity {
                 popupSettings.setDomStorageEnabled(true);
                 popupSettings.setDatabaseEnabled(true);
                 popupSettings.setSupportMultipleWindows(false);
+                // Platform sign-in crosses several HTTPS origins and relies on
+                // its browser session cookies surviving the authorization hop.
+                android.webkit.CookieManager cookieManager =
+                        android.webkit.CookieManager.getInstance();
+                cookieManager.setAcceptCookie(true);
+                cookieManager.setAcceptThirdPartyCookies(popup, true);
                 popup.setBackgroundColor(0xffffffff);
                 popup.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView popupView, String url) {
+                        cancelPendingAuthClose(popupView);
                         return false;
                     }
 
@@ -952,7 +960,7 @@ public class MainActivity extends Activity {
                 popup.setWebChromeClient(new WebChromeClient() {
                     @Override
                     public void onCloseWindow(WebView window) {
-                        closeAuthWindow();
+                        scheduleAuthClose((WebView) window);
                     }
                 });
                 showAuthWindow(popup);
@@ -1563,21 +1571,52 @@ public class MainActivity extends Activity {
      * The callback URL only delivers the authorization code; DSH still has to
      * exchange and persist it before redirecting to the terminal result page.
      */
+    private void cancelPendingAuthClose(WebView popup) {
+        if (popup == null || popup != authWeb || authClosePending == null) return;
+        popup.removeCallbacks(authClosePending);
+        authClosePending = null;
+    }
+
+    private void scheduleAuthClose(final WebView popup) {
+        if (popup == null || popup != authWeb) return;
+        // Ignore window.close() on the loopback callback and provider pages.
+        // DSH only needs native cleanup once its own terminal success route is
+        // already the page asking to close.
+        if (!isAuthSuccessUrl(popup.getUrl())) return;
+        cancelPendingAuthClose(popup);
+        authClosePending = new Runnable() {
+            @Override
+            public void run() {
+                authClosePending = null;
+                if (popup == authWeb && isAuthSuccessUrl(popup.getUrl())) {
+                    closeAuthWindow();
+                }
+            }
+        };
+        popup.postDelayed(authClosePending, 1200);
+    }
+
     private boolean finishAuthNavigation(WebView popup, String rawUrl) {
         if (popup == null || popup != authWeb || rawUrl == null) return false;
-        try {
-            Uri uri = Uri.parse(rawUrl);
-            String path = uri.getPath();
-            if (!"https".equalsIgnoreCase(uri.getScheme())
-                    || !"platform.deepseek.com".equalsIgnoreCase(uri.getHost())
-                    || path == null || !"/dsh/authorized".equals(path)) return false;
+        cancelPendingAuthClose(popup);
+        if (isAuthSuccessUrl(rawUrl)) {
             popup.postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     if (popup == authWeb) closeAuthWindow();
                 }
             }, 900);
-            return false;
+        }
+        return false;
+    }
+
+    private boolean isAuthSuccessUrl(String rawUrl) {
+        if (rawUrl == null) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && "platform.deepseek.com".equalsIgnoreCase(uri.getHost())
+                    && "/dsh/authorized".equals(uri.getPath());
         } catch (Exception ignored) {
             return false;
         }
@@ -1620,6 +1659,10 @@ public class MainActivity extends Activity {
     }
 
     private void closeAuthWindow() {
+        if (authWeb != null && authClosePending != null) {
+            authWeb.removeCallbacks(authClosePending);
+        }
+        authClosePending = null;
         if (authClose != null) {
             root.removeView(authClose);
             authClose = null;
