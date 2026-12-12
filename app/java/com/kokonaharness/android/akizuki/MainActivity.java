@@ -175,12 +175,23 @@ public class MainActivity extends Activity {
             "if(document.getElementById('kn-sidebar-brand'))return;" +
             "var b=window.__KOKONA_BRAND_URL__||'';" +
             "var styleEl=document.createElement('style');styleEl.id='kn-sidebar-brand';" +
-            "styleEl.textContent=(b?('[data-sidebar-opener]{width:auto!important;" +
+            "styleEl.textContent=(b?('html:not([data-kha-simple]) [data-sidebar-opener]{width:auto!important;" +
             "height:30px!important;padding:0 4px!important;}'+" +
-            "'[data-sidebar-opener] svg{display:none!important;}'+" +
-            "'[data-sidebar-opener]::after{content:\"\";display:block;width:88px;" +
+            "'html:not([data-kha-simple]) [data-sidebar-opener] svg{display:none!important;}'+" +
+            "'html:not([data-kha-simple]) [data-sidebar-opener]::after{content:\"\";display:block;width:88px;" +
             "height:24px;background-image:url(\"'+b+'\");background-position:center;" +
-            "background-size:contain;background-repeat:no-repeat;}'):'')+" +
+            "background-size:contain;background-repeat:no-repeat;}'+" +
+            // rc.5 ships the upstream brand slot again. Replace its paint only,
+            // leaving the toggle, keyboard shortcuts and hover affordance intact.
+            "'html:not([data-kha-simple]) [data-sidebar-toggle] [class$=\"_brandMark\"]{display:none!important;}'+" +
+            "'html:not([data-kha-simple]) [data-sidebar-toggle] [class$=\"_brandName\"]>*,'+" +
+            "'html:not([data-kha-simple]) [data-sidebar-toggle] [class$=\"_railMark\"]>*{display:none!important;}'+" +
+            "'html:not([data-kha-simple]) [data-sidebar-toggle] [class$=\"_brandName\"]::before{content:\"\";'+" +
+            "'width:77px;height:24px;flex:none;background:url(\"'+b+'\") center/contain no-repeat;}'+" +
+            "'html:not([data-kha-simple]) [data-sidebar-toggle] [class$=\"_brandName\"]::after{content:\"HARNESS\";'+" +
+            "'font-size:9px;line-height:15px;letter-spacing:0;padding:0 4px;border:1px solid currentColor;border-radius:4px;}'+" +
+            "'html:not([data-kha-simple]) [data-sidebar-toggle] [class$=\"_railMark\"]::after{content:\"K\";'+" +
+            "'width:24px;height:24px;text-align:center;font-weight:700;font-size:18px;line-height:24px;}'):'')+" +
             // Portrait: better-sidebar docks against the conversation column, which
             // is the full viewport on a phone; keep its panes inside the screen and
             // let the bottom workbench use the whole width under the IME.
@@ -502,7 +513,7 @@ public class MainActivity extends Activity {
         return currentActivity;
     }
 
-    static final String APP_VERSION = "1.2.7";
+    static final String APP_VERSION = "1.2.8";
 
     private EngineService.Listener engineListener;
 
