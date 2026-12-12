@@ -377,7 +377,7 @@ window.__ModuleLoader__.load({
 			(0, react.useEffect)(() => {
 				const appeared = onboardingStepSeen.current === void 0 && onboardingStep !== void 0;
 				onboardingStepSeen.current = onboardingStep;
-				if (appeared && open) close();
+				if (appeared && open && requestedOnboarding === void 0) close();
 			}, [
 				onboardingStep,
 				open,
@@ -445,7 +445,6 @@ window.__ModuleLoader__.load({
 								aria: shortcut.aria
 							} } : {},
 							openOnboarding: (id) => {
-								close();
 								setRequestedOnboarding(id);
 							}
 						}, { fallback: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {

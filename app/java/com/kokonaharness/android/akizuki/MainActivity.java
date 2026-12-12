@@ -502,7 +502,7 @@ public class MainActivity extends Activity {
         return currentActivity;
     }
 
-    static final String APP_VERSION = "1.2.6";
+    static final String APP_VERSION = "1.2.7";
 
     private EngineService.Listener engineListener;
 
@@ -930,15 +930,12 @@ public class MainActivity extends Activity {
                 popup.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView popupView, String url) {
-                        if (url != null && url.contains("/oauth/callback")) {
-                            popupView.postDelayed(new Runnable() {
-                                @Override
-                                public void run() {
-                                    closeAuthWindow();
-                                }
-                            }, 700);
-                        }
                         return false;
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView popupView, String url) {
+                        finishAuthNavigation(popupView, url);
                     }
                 });
                 popup.setWebChromeClient(new WebChromeClient() {
@@ -1548,6 +1545,31 @@ public class MainActivity extends Activity {
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /**
+     * Keep the OAuth popup alive through the loopback callback and token commit.
+     * The callback URL only delivers the authorization code; DSH still has to
+     * exchange and persist it before redirecting to the terminal result page.
+     */
+    private boolean finishAuthNavigation(WebView popup, String rawUrl) {
+        if (popup == null || popup != authWeb || rawUrl == null) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            String path = uri.getPath();
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || !"platform.deepseek.com".equalsIgnoreCase(uri.getHost())
+                    || path == null || !"/dsh/authorized".equals(path)) return false;
+            popup.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (popup == authWeb) closeAuthWindow();
+                }
+            }, 900);
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void showAuthWindow(final WebView popup) {

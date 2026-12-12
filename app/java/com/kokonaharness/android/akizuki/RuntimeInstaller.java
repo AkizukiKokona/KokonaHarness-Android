@@ -115,19 +115,46 @@ public final class RuntimeInstaller {
         // half-written runtime can never be left behind.
         File previous = new File(context.getFilesDir(), "KokonaRuntime.old");
         deleteRecursively(previous);
-        if (dir.exists() && !dir.renameTo(previous)) {
-            deleteRecursively(dir);
+        boolean hadPrevious = dir.exists();
+        boolean hadMarker = marker.isFile();
+        byte[] previousMarker = hadMarker
+                ? java.nio.file.Files.readAllBytes(marker.toPath()) : null;
+        if (hadPrevious && !dir.renameTo(previous)) {
+            deleteRecursively(staging);
+            throw new IOException("无法保留旧运行时，已取消升级");
         }
         if (!staging.renameTo(dir)) {
             deleteRecursively(staging);
-            if (previous.exists() && !dir.exists()) previous.renameTo(dir);
-            throw new IOException("无法切换运行时目录");
+            if (hadPrevious && !previous.renameTo(dir)) {
+                throw new IOException("无法切换运行时，也无法恢复旧运行时：" + previous);
+            }
+            throw new IOException("无法切换运行时目录，旧版本已恢复");
+        }
+
+        try (FileOutputStream out = new FileOutputStream(marker)) {
+            out.write(wanted.getBytes());
+            out.getFD().sync();
+        } catch (IOException error) {
+            deleteRecursively(dir);
+            if (hadPrevious && !previous.renameTo(dir)) {
+                throw new IOException("运行时已切换但版本标记失败，旧版本恢复失败："
+                        + previous, error);
+            }
+            if (hadMarker) {
+                try (FileOutputStream restore = new FileOutputStream(marker)) {
+                    restore.write(previousMarker);
+                    restore.getFD().sync();
+                } catch (IOException restoreError) {
+                    error.addSuppressed(restoreError);
+                    throw new IOException("运行时已恢复，但旧版本标记恢复失败", error);
+                }
+            } else {
+                //noinspection ResultOfMethodCallIgnored
+                marker.delete();
+            }
+            throw new IOException("运行时版本标记失败，旧版本已恢复", error);
         }
         deleteRecursively(previous);
-
-        FileOutputStream out = new FileOutputStream(marker);
-        out.write(wanted.getBytes());
-        out.close();
         progress.onProgress(-1f, "运行时已就绪");
     }
 
