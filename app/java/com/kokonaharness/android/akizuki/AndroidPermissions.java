@@ -21,6 +21,7 @@ public final class AndroidPermissions {
     public static final String NOTIFICATIONS_ACT = "notifications_act";
     public static final String MEDIA = "media";
     public static final String CLIPBOARD = "clipboard";
+    public static final String MICROPHONE = "microphone";
     public static final String FEEDBACK = "feedback";
     public static final String OVERLAY = "overlay";
 
@@ -32,11 +33,11 @@ public final class AndroidPermissions {
 
     private static final String[] CAPABILITIES = {
             SCREEN, SCREENSHOT, INPUT, SYSTEM, NOTIFICATIONS_READ,
-            NOTIFICATIONS_ACT, MEDIA, CLIPBOARD, FEEDBACK, OVERLAY
+            NOTIFICATIONS_ACT, MEDIA, CLIPBOARD, FEEDBACK, MICROPHONE, OVERLAY
     };
     private static final String[] DEFAULTS = {
             ALLOW, ALLOW, ASK, ASK, ALLOW,
-            ASK, ASK, ASK, ALLOW, ASK
+            ASK, ASK, ASK, ALLOW, ASK, ASK
     };
 
     private AndroidPermissions() {
@@ -71,6 +72,7 @@ public final class AndroidPermissions {
         if (NOTIFICATIONS_ACT.equals(capability)) return "通知操作";
         if (MEDIA.equals(capability)) return "媒体与音量亮度";
         if (CLIPBOARD.equals(capability)) return "剪贴板";
+        if (MICROPHONE.equals(capability)) return "麦克风录音";
         if (FEEDBACK.equals(capability)) return "语音与振动";
         if (OVERLAY.equals(capability)) return "悬浮窗";
         return capability;

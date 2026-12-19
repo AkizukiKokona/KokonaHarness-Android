@@ -456,9 +456,9 @@ public class EngineService extends Service {
     // would make the next pnpm install abort the whole profile.
     private static final String PROFILE_PACKAGE_JSON =
             "{\n  \"name\": \"dsh-profile-kokona\",\n  \"private\": true,\n"
-            + "  \"dependencies\": { \"dshmarket\": \"1.74.0\","
-            + " \"dsh-thinking-slider\": \"0.4.0\","
-            + " \"dsh-better-sidebar\": \"0.32.1\" },\n"
+            + "  \"dependencies\": { \"dshmarket\": \"1.88.5\","
+            + " \"dsh-thinking-slider\": \"0.4.6\","
+            + " \"dsh-better-sidebar\": \"0.35.1\" },\n"
             + "  \"dsh\": { \"profile\": { \"bundles\": [\"@deepseek-ai/dsh-base\","
             + " \"@deepseek-ai/dsh-web-app\", \"dshmarket\","
             + " \"dsh-thinking-slider\", \"dsh-better-sidebar\", \"kha-setthings\"] } }\n}\n";
@@ -768,7 +768,7 @@ public class EngineService extends Service {
                 deps = new org.json.JSONObject();
                 root.put("dependencies", deps);
             }
-            deps.put(SIDEBAR_BUNDLE, "0.32.1");
+            deps.put(SIDEBAR_BUNDLE, "0.35.1");
             org.json.JSONObject dsh = root.optJSONObject("dsh");
             if (dsh == null) {
                 dsh = new org.json.JSONObject();

@@ -18,12 +18,14 @@ BUILD="$(to_win "$BUILD")"
 
 EXT="$BUILD/termux-debs/ext"
 RT="$BUILD/runtime"
-NODE_MODULES="$BUILD/rt/node_modules"
+NODE_MODULES="$(to_win "${NODE_MODULES:-$BUILD/rt/node_modules}")"
 OUT_ASSETS="$ROOT/app/assets"
 
-NODE_BIN="$EXT/nodejs/data/data/com.termux/files/usr/bin/node"
+# python tools/fetch-runtime-debs.py <build-dir>
+UPDATED="$BUILD/node26151"
+NODE_BIN="$UPDATED/data/data/com.termux/files/usr/bin/node"
 BASH_BIN="$EXT/bash/data/data/com.termux/files/usr/bin/bash"
-RG_BIN="$EXT/ripgrep/data/data/com.termux/files/usr/bin/rg"
+RG_BIN="$UPDATED/ripgrep/data/data/com.termux/files/usr/bin/rg"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -37,7 +39,7 @@ done
 # `profile-boot` export, and added a plugin compatibility preflight; a stale
 # rc.1 tree still boots but silently loses those fixes, which is exactly the
 # class of bug that only shows up on a device.
-DSH_VERSION="${DSH_VERSION:-0.2.2-rc.5}"
+DSH_VERSION="${DSH_VERSION:-0.3.0-rc.4}"
 DSH_INSTALLED=$(node -p "require('$NODE_MODULES/@deepseek-ai/dsh/package.json').version" 2>/dev/null || true)
 [ "$DSH_INSTALLED" = "$DSH_VERSION" ] || die "dsh tree is '$DSH_INSTALLED', expected $DSH_VERSION (run npm install in $BUILD/rt)"
 
@@ -52,15 +54,19 @@ copy "$RG_BIN" "$RT/bin/rg"
 
 L() { echo "$EXT/$1/data/data/com.termux/files/usr/lib/$2"; }
 
-copy "$(L libicu libicudata.so.78.3)" "$RT/lib/libicudata.so.78"
-copy "$(L libicu libicui18n.so.78.3)" "$RT/lib/libicui18n.so.78"
-copy "$(L libicu libicuuc.so.78.3)"   "$RT/lib/libicuuc.so.78"
+U() { echo "$UPDATED/$1/data/data/com.termux/files/usr/lib/$2"; }
+# Keep OpenSSL 3 for existing Termux utilities. Node 26.15 uses OpenSSL 4.
+copy "$(U openssl libcrypto.so.4)" "$RT/lib/libcrypto.so.4"
+copy "$(U openssl libssl.so.4)" "$RT/lib/libssl.so.4"
+copy "$(U libicu libicudata.so.79.1)" "$RT/lib/libicudata.so.79"
+copy "$(U libicu libicui18n.so.79.1)" "$RT/lib/libicui18n.so.79"
+copy "$(U libicu libicuuc.so.79.1)"   "$RT/lib/libicuuc.so.79"
 copy "$(L openssl libcrypto.so.3)"     "$RT/lib/libcrypto.so.3"
 copy "$(L openssl libssl.so.3)"        "$RT/lib/libssl.so.3"
-copy "$(L libsqlite libsqlite3.so.3.54.1)" "$RT/lib/libsqlite3.so"
+copy "$(U libsqlite libsqlite3.so.3.55.0)" "$RT/lib/libsqlite3.so"
 copy "$(L zlib libz.so.1.3.2)"         "$RT/lib/libz.so.1"
 copy "$(L libffi libffi.so)"           "$RT/lib/libffi.so"
-copy "$(L c-ares libcares.so)"         "$RT/lib/libcares.so"
+copy "$(U c-ares libcares.so)"         "$RT/lib/libcares.so"
 copy "$(L libc++ libc++_shared.so)"    "$RT/lib/libc++_shared.so"
 copy "$(L libandroid-support libandroid-support.so)" "$RT/lib/libandroid-support.so"
 copy "$(L readline libreadline.so.8.3)" "$RT/lib/libreadline.so.8"
@@ -278,15 +284,15 @@ find "$RT/lib/node_modules" -name "*.d.ts" -delete
 # ships a self-contained bionic arm64 binary for Android, so the runtime carries
 # the native build instead of the JS package (which still forwarded `view` to
 # npm and broke the plugin market).
-PNPM_VERSION="${PNPM_VERSION:-12.16.1}"
-PNPM_DIR="$BUILD/pnpm-native"
+PNPM_VERSION="${PNPM_VERSION:-12.30.1}"
+PNPM_DIR="$BUILD/pnpm-native-$PNPM_VERSION"
 PNPM_TARBALL="$PNPM_DIR/pnpm-android-arm64.tgz"
 PNPM_INSTALLED=$(node -p "require('$PNPM_DIR/package/package.json').version" 2>/dev/null || true)
 if [ "$PNPM_INSTALLED" != "$PNPM_VERSION" ]; then
   rm -rf "$PNPM_DIR"
   mkdir -p "$PNPM_DIR"
   curl -sSL -o "$PNPM_TARBALL" \
-    "https://registry.npmmirror.com/@pnpm/exe.android-arm64/-/exe.android-arm64-$PNPM_VERSION.tgz"
+    "https://registry.npmjs.org/@pnpm/exe.android-arm64/-/exe.android-arm64-$PNPM_VERSION.tgz"
   tar -xzf "$(to_msys "$PNPM_TARBALL")" -C "$(to_msys "$PNPM_DIR")"
 fi
 mkdir -p "$RT/lib/node_modules/@pnpm/exe.android-arm64"
@@ -299,25 +305,25 @@ cp -a "$PNPM_DIR/package/." "$RT/lib/node_modules/@pnpm/exe.android-arm64/"
 # also removes the only plugin control surface safe mode has. It is a regular dsh bundle; the profile
 # seed selects it, and its two runtime dependencies are vendored so the
 # plugin works offline right after installation.
-MARKET_VERSION="${MARKET_VERSION:-1.74.0}"
-MARKET_DIR="$BUILD/dshmarket"
+MARKET_VERSION="${MARKET_VERSION:-1.88.5}"
+MARKET_DIR="$BUILD/dshmarket-$MARKET_VERSION"
 MARKET_INSTALLED=$(node -p "require('$MARKET_DIR/package/package.json').version" 2>/dev/null || true)
 mkdir -p "$MARKET_DIR"
 if [ "$MARKET_INSTALLED" != "$MARKET_VERSION" ]; then
   ( cd "$MARKET_DIR" && rm -rf package && curl -sSL -o dshmarket.tgz \
-      "https://registry.npmmirror.com/dshmarket/-/dshmarket-$MARKET_VERSION.tgz" && tar -xzf dshmarket.tgz )
+      "https://registry.npmjs.org/dshmarket/-/dshmarket-$MARKET_VERSION.tgz" && tar -xzf dshmarket.tgz )
 fi
 mkdir -p "$RT/lib/node_modules/dshmarket"
 cp -a "$MARKET_DIR/package/." "$RT/lib/node_modules/dshmarket/"
 find "$RT/lib/node_modules/dshmarket" -type l -delete
 
-UNDICI_VERSION="${UNDICI_VERSION:-7.30.1}"
-UNDICI_DIR="$BUILD/dshmarket/vendor/undici"
+UNDICI_VERSION="${UNDICI_VERSION:-7.30.5}"
+UNDICI_DIR="$BUILD/undici-$UNDICI_VERSION"
 UNDICI_INSTALLED=$(node -p "require('$UNDICI_DIR/package/package.json').version" 2>/dev/null || true)
 mkdir -p "$UNDICI_DIR"
 if [ "$UNDICI_INSTALLED" != "$UNDICI_VERSION" ]; then
   ( cd "$UNDICI_DIR" && rm -rf package && curl -sSL -o undici.tgz \
-      "https://registry.npmmirror.com/undici/-/undici-$UNDICI_VERSION.tgz" && tar -xzf undici.tgz )
+      "https://registry.npmjs.org/undici/-/undici-$UNDICI_VERSION.tgz" && tar -xzf undici.tgz )
 fi
 mkdir -p "$RT/lib/node_modules/dshmarket/node_modules/undici"
 cp -a "$UNDICI_DIR/package/." "$RT/lib/node_modules/dshmarket/node_modules/undici/"
@@ -472,13 +478,13 @@ chmod 0755 "$RG_PKG/bin/rg"
 chmod 0755 "$RT/lib/node_modules/@pnpm/exe.android-arm64/pnpm"
 
 # dsh-thinking-slider: built-in bundle that adds the reasoning-effort slider.
-SLIDER_VERSION="${SLIDER_VERSION:-0.4.0}"
-SLIDER_DIR="$BUILD/thinking-slider"
+SLIDER_VERSION="${SLIDER_VERSION:-0.4.6}"
+SLIDER_DIR="$BUILD/thinking-slider-$SLIDER_VERSION"
 SLIDER_INSTALLED=$(node -p "require('$SLIDER_DIR/package/package.json').version" 2>/dev/null || true)
 mkdir -p "$SLIDER_DIR"
 if [ "$SLIDER_INSTALLED" != "$SLIDER_VERSION" ]; then
   ( cd "$SLIDER_DIR" && rm -rf package && curl -sSL -o slider.tgz \
-      "https://registry.npmmirror.com/dsh-thinking-slider/-/dsh-thinking-slider-$SLIDER_VERSION.tgz" && tar -xzf slider.tgz )
+      "https://registry.npmjs.org/dsh-thinking-slider/-/dsh-thinking-slider-$SLIDER_VERSION.tgz" && tar -xzf slider.tgz )
 fi
 mkdir -p "$RT/lib/node_modules/dsh-thinking-slider"
 cp -a "$SLIDER_DIR/package/." "$RT/lib/node_modules/dsh-thinking-slider/"
@@ -486,13 +492,13 @@ cp -a "$SLIDER_DIR/package/." "$RT/lib/node_modules/dsh-thinking-slider/"
 # dsh-better-sidebar: right-hand workbench (file tree, editor, changes, tasks,
 # side chat) that can also host native right-sidebar tabs. Bundled so the
 # feature is available offline on first boot.
-BSB_VERSION="${BSB_VERSION:-0.32.1}"
-BSB_DIR="$BUILD/better-sidebar"
+BSB_VERSION="${BSB_VERSION:-0.35.1}"
+BSB_DIR="$BUILD/better-sidebar-$BSB_VERSION"
 BSB_INSTALLED=$(node -p "require('$BSB_DIR/package/package.json').version" 2>/dev/null || true)
 mkdir -p "$BSB_DIR"
 if [ "$BSB_INSTALLED" != "$BSB_VERSION" ]; then
   ( cd "$BSB_DIR" && rm -rf package && curl -sSL -o bsb.tgz \
-      "https://registry.npmmirror.com/dsh-better-sidebar/-/dsh-better-sidebar-$BSB_VERSION.tgz" \
+      "https://registry.npmjs.org/dsh-better-sidebar/-/dsh-better-sidebar-$BSB_VERSION.tgz" \
       && tar -xzf bsb.tgz )
 fi
 mkdir -p "$RT/lib/node_modules/dsh-better-sidebar"

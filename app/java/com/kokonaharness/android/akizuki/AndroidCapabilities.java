@@ -105,6 +105,7 @@ public final class AndroidCapabilities {
             case "toast": return toast(context, uri);
             case "apps": return apps(context, uri);
             case "clipboard": return clipboard(context, uri);
+            case "record_audio": return recordAudio(context, uri);
             case "vibrate": return vibrate(context, uri);
             case "overlay": return overlay(context, uri);
             default: throw new IllegalArgumentException("未知操作：" + action);
@@ -1281,6 +1282,23 @@ public final class AndroidCapabilities {
         json.put("text", text);
         json.put("note", "Android 10+ 只在应用可见时允许读取剪贴板，后台可能返回空");
         return json.toString();
+    }
+
+    private static String recordAudio(Context context, Uri uri) throws Exception {
+        MainActivity activity = MainActivity.current();
+        if (activity == null || !activity.recordingAllowed)
+            throw new IllegalStateException("请保持 KHA 在前台");
+        String permission = android.Manifest.permission.RECORD_AUDIO;
+        if (context.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            activity.runOnUiThread(() -> {
+                if (activity.recordingAllowed) activity.requestPermissions(new String[]{permission}, 8142);
+            });
+            throw new IllegalStateException("请授予 KHA 麦克风权限后重试");
+        }
+        String value = uri.getQueryParameter("seconds");
+        int seconds = value == null ? 0 : Integer.parseInt(value);
+        if (seconds < 0) throw new IllegalArgumentException("秒数不能为负");
+        return activity.microphone.request(activity, seconds, "stop".equals(uri.getQueryParameter("op")));
     }
 
     private static String vibrate(Context context, Uri uri) throws Exception {

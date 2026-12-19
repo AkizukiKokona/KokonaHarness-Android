@@ -2,16 +2,8 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 
 const settings = fs.readFileSync('app/assets/official-settings-client.js', 'utf8');
-const effectStart = settings.indexOf('const appeared = onboardingStepSeen.current === void 0 && onboardingStep !== void 0;');
-assert.notEqual(effectStart, -1, 'onboarding appearance effect must exist');
-const effectEnd = settings.indexOf('}, [', effectStart);
-const effect = settings.slice(effectStart, effectEnd);
-assert.match(effect, /if \(appeared && open && requestedOnboarding === void 0\) close\(\);/,
-  'only automatic onboarding may close the settings panel');
-const launcherStart = settings.indexOf('openOnboarding: (id) => {');
-const launcherEnd = settings.indexOf('\n\t\t\t\t\t\t\t}', launcherStart);
-assert.match(settings.slice(launcherStart, launcherEnd), /setRequestedOnboarding\(id\);/);
-assert.doesNotMatch(settings.slice(launcherStart, launcherEnd), /\bclose\(\)/);
+assert.ok(settings.includes('if(appeared&&open&&requestedOnboarding===void 0)close()'));
+assert.ok(settings.includes('openOnboarding:id=>{setRequestedOnboarding(id)}'));
 
 const manifest = fs.readFileSync('app/AndroidManifest.xml', 'utf8');
 assert.match(manifest, /android:debuggable="false"/,

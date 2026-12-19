@@ -43,6 +43,7 @@ KNHPlus 是内置 MCP 服务（`knhplus`），工具以 `android_*` 命名。全
 | `android_toast` | 弹出系统 Toast 反馈 | 无 |
 | `android_apps` | 列出可启动应用，可按关键词过滤 | 无 |
 | `android_clipboard` | 读写剪贴板 | 后台读取可能为空 |
+| `android_record_audio` | `op=start`，由 Agent 设置 `seconds`，省略或 0 时须用 `op=stop` 停止。启动立即返回路径，停止后读取 ~/Documents/Recordings 中的 M4A。用户可停止或丢弃，离开前台自动保存。 | 麦克风、KHA 前台 |
 | `android_vibrate` | 振动毫秒或节奏 | 无 |
 
 ## 使用要点

@@ -508,13 +508,15 @@ public class MainActivity extends Activity {
 
     /** The live activity; the loopback bridge uses it to run MediaProjection capture. */
     private static volatile MainActivity currentActivity;
+    volatile boolean recordingAllowed;
+    final Microphone microphone = new Microphone();
 
     /** Current activity, or null. Used by LocalBridgeServer for /screenshot on API < 30. */
     public static MainActivity current() {
         return currentActivity;
     }
 
-    static final String APP_VERSION = "1.2.9";
+    static final String APP_VERSION = "1.3.0";
 
     private EngineService.Listener engineListener;
 
@@ -1714,6 +1716,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        recordingAllowed = false;
+        microphone.pause();
         super.onPause();
         ConfirmationGate.setVisible(this, false);
         if (web != null) web.onPause();
@@ -1722,6 +1726,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        recordingAllowed = true;
         ConfirmationGate.setVisible(this, true);
         windowReady = true;
         if (web != null) web.onResume();

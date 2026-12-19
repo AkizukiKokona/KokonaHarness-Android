@@ -195,6 +195,7 @@ public final class LocalBridgeServer {
                 return AndroidPermissions.MEDIA;
             case "clipboard":
                 return AndroidPermissions.CLIPBOARD;
+            case "record_audio": return AndroidPermissions.MICROPHONE;
             case "toast":
             case "vibrate":
             case "speak":

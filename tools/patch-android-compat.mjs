@@ -50,38 +50,40 @@ function patchFile(relPath, fn) {
   }
 }
 
-// 1. dsh-fs-local: hard-link fallback in writeFileAtomic (createIfAbsent).
-patchFile('lib/node_modules/@deepseek-ai/dsh-fs-local/lib/index.js', (src) => {
-  if (src.includes('isHardLinkUnavailable')) return src;
-  let out = src;
-  out = replaceOnce(
-    out,
-    'dsh-fs-local node:fs import',
-    'import { createReadStream, realpath } from "node:fs";',
-    'import { createReadStream, constants as fsConstants, realpath } from "node:fs";',
-    'fsConstants'
-  ).text;
-  out = replaceOnce(
-    out,
-    'dsh-fs-local node:fs/promises import',
-    'import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";',
-    'import { chmod, copyFile, link, lstat, mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";',
-    'copyFile'
-  ).text;
-  out = replaceOnce(
-    out,
-    'dsh-fs-local helper insertion',
-    'function isEEXIST(error) {\n\treturn error instanceof Error && "code" in error && error.code === "EEXIST";\n}',
-    `function isEEXIST(error) {\n\treturn error instanceof Error && "code" in error && error.code === "EEXIST";\n}\n${HARD_LINK_HELPER}`
-  ).text;
-  out = replaceOnce(
-    out,
-    'dsh-fs-local createIfAbsent link fallback',
-    `\t\tif (options.createIfAbsent) try {\n\t\t\tawait linkFile(tempPath, absolutePath);\n\t\t} catch (error) {\n\t\t\tawait throwGuardedCreateFailure(error, absolutePath, displayPath, inspectPublicationTarget);\n\t\t}`,
-    `\t\tif (options.createIfAbsent) try {\n\t\t\tawait linkFile(tempPath, absolutePath);\n\t\t} catch (error) {\n\t\t\tif (!isHardLinkUnavailable(error)) await throwGuardedCreateFailure(error, absolutePath, displayPath, inspectPublicationTarget);\n\t\t\telse try {\n\t\t\t\tawait copyFile(tempPath, absolutePath, fsConstants.COPYFILE_EXCL);\n\t\t\t} catch (copyError) {\n\t\t\t\tawait throwGuardedCreateFailure(copyError, absolutePath, displayPath, inspectPublicationTarget);\n\t\t\t}\n\t\t}`
-  ).text;
-  return out;
+// 0.3 removed link-based publication from dsh-fs-local. SQLite now uses
+// exclusive links for both session creation and immutable data files.
+patchFile('lib/node_modules/@deepseek-ai/dsh-session-persistence-sqlite/lib/index.js', (src) => {
+  if (src.includes('async function androidSyncDirectory(')) return src;
+  let out = replaceOnce(src, 'sqlite imports',
+    'import { link, mkdir,', 'import { copyFile as androidCopy, constants as androidFlags, link, mkdir,').text;
+  for (const pair of ['staging, destination', 'temporary, path']) {
+    out = replaceOnce(out, 'sqlite publish', 'await link(' + pair + ')',
+      'await androidPublish(' + pair + ')').text;
+  }
+  let count = 0;
+  out = out.replace(/const (parent|directory) = await open\((directory|this\.directory), "r"\);\s*try \{\s*await \1\.sync\(\);\s*\} finally \{\s*await \1\.close\(\);\s*\}/g,
+    (_, handle, path) => { count++; return 'await androidSyncDirectory(' + path + ');'; });
+  if (count !== 3) throw new Error('sqlite directory sync sites changed');
+  return out + `
+${HARD_LINK_HELPER}
+async function androidPublish(source, target) {
+  try { await link(source, target); }
+  catch (error) {
+    if (process.platform !== "android" || !isHardLinkUnavailable(error)) throw error;
+    await androidCopy(source, target, androidFlags.COPYFILE_EXCL);
+  }
+}
+async function androidSyncDirectory(path) {
+  try {
+    const handle = await open(path, "r");
+    try { await handle.sync(); } finally { await handle.close(); }
+  } catch (error) {
+    if (process.platform !== "android" || !["EACCES","EPERM","EINVAL","ENOTSUP","EOPNOTSUPP"].includes(error.code)) throw error;
+  }
+}
+`;
 });
+
 
 // 2. dsh-attachment-local: O_RDONLY ancestor dir tolerance + hard-link fallbacks.
 patchFile('lib/node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js', (src) => {

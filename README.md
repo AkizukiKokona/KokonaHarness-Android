@@ -15,7 +15,7 @@
 - **它真的能动手。** 读屏幕、点按钮、看通知、截图、改音量亮度——十项能力各有独立的「允许 / 询问 / 关闭」，其中悬浮窗可以先让插件把桌宠画到桌面之上。
 - **装一次，之后不用管。** 运行时随包分发，升级先解到临时目录再原子替换，不会留下半套。
 
-> Android 8.1+ · arm64 · 当前 **1.2.9**（167）· 内置 DSH **0.2.2-rc.5** / **KokonaRuntime r55**
+> Android 8.1+ · arm64 · 当前 **1.3.0**（168）· 内置 DSH **0.3.0-rc.4** / **KokonaRuntime r56**
 
 ## 实测性能：手表上的启动开销
 
@@ -87,7 +87,7 @@
   <img src="docs/media/watch-settings.jpg" alt="KHA 设置里的运行模式：普通 / 无障碍 / 高级" width="240">
 </p>
 
-<sub>四张都是同一台手表上的原始截图：首页 → 系统信息 → 内置终端（<code>dsh --version</code> → <code>0.2.2-rc.1</code>，截图时；现为 rc.5）→ KHA 设置。首页置顶，其余按录制先后。</sub>
+<sub>四张都是同一台手表上的原始截图：首页 → 系统信息 → 内置终端（<code>dsh --version</code> → <code>0.2.2-rc.1</code>，截图时；现为 0.3.0-rc.4）→ KHA 设置。首页置顶，其余按录制先后。</sub>
 
 **真正手机上的测试还没有**：本轮只有这台极限低端设备的成绩。主流手机（骁龙 / 天玑）上的启动与日常使用测试，将尽可能在本周末完成，并会一并制作完整的介绍视频喵。下面这栏先空着，测完就填：
 
@@ -132,7 +132,7 @@ DSH 的插件由两半组成：浏览器里的界面（client）和 Node 侧的�
 
 ### 装坏了怎么办：安全模式
 
-插件是第三方代码，装到一个起不来的版本、或者两个插件互相抢同一个服务，都可能让引擎在打印地址之前就退出。DSH 0.2.2-rc.5 本身已经能兜住大部分情况——普通插件导入失败只记一条警告，其余插件照常启动；只有同步回调里抛出的异常会拖死整个进程。
+插件是第三方代码，装到一个起不来的版本、或者两个插件互相抢同一个服务，都可能让引擎在打印地址之前就退出。DSH 0.3.0-rc.4 本身已经能兜住大部分情况——普通插件导入失败只记一条警告，其余插件照常启动；只有同步回调里抛出的异常会拖死整个进程。
 
 剩下的情况由安全模式接住：
 
@@ -158,6 +158,10 @@ DSH 的插件由两半组成：浏览器里的界面（client）和 Node 侧的�
 3. 首次启动会解包 `KokonaRuntime`（约 583 MiB），稍等片刻；小修复与执行位补会在每次启动时自愈，无需重装。
 4. 在 DSH 设置里配好模型凭据（服务方 / API Key），就可以开始派活了。建议先从不涉及删除、支付的任务试起。
 
+### 麦克风录音
+
+在 KHA 设置的手机权限里控制麦克风，默认每次询问。首次授予 Android 麦克风权限后重试。Agent 调用 `android_record_audio` 时可指定秒数，省略或设为 0 时持续到调用 `op=stop` 或用户停止。离开前台会停止并保存。录音保存在应用私有目录 `~/Documents/Recordings`，清除应用数据或卸载会删除文件。
+
 ## 和 DSH Go：同一个目标，两条路线
 
 社区里还有一个很受关注的项目 [DSH Go](https://github.com/ccch1mneyyy/dsh-go)（由 ccch1mneyyy 开发），目标同样是「让 DeepSeek Harness 装进口袋」。两者都是围绕开源 DSH 的非官方客户端，工程取舍不同，谈不上谁替代谁：
@@ -170,7 +174,7 @@ DSH 的插件由两半组成：浏览器里的界面（client）和 Node 侧的�
 | 界面 | 复用**官方 DSH Web UI**（WebView）+ 移动端定制 | 自研 **Flutter 原生界面**，可切网页版 |
 | 连回电脑 | 暂未提供 | **SSH / DSH Remote** |
 | 手机操控的授权 | **十项能力**各自 allow / ask / deny，ask 走原生确认闸门 | 三档确认（每次询问 / 本任务 / 始终），敏感操作默认交还用户 |
-| 运行环境形态 | KokonaRuntime 快照压缩约 110 MiB、解压约 950 MiB，整包全量替换 | 首次本机环境建议预留约 1.5 GB，arm64 APK 约 115 MiB |
+| 运行环境形态 | KokonaRuntime 快照压缩约 110 MiB、原始 tar 约 527 MiB，整包全量替换 | 首次本机环境建议预留约 1.5 GB，arm64 APK 约 115 MiB |
 | 获取方式 | 源码发布，自行构建 | Release 提供 arm64 APK 与完整使用文档 |
 
 > 表中体积与占用取自各自公开记录中的构建数据，会随版本变化。
@@ -183,7 +187,7 @@ DSH 的插件由两半组成：浏览器里的界面（client）和 Node 侧的�
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  WebView: DSH Web UI（0.2.2-rc.5 + KokonaHarness 定制）  │
+│  WebView: DSH Web UI（0.3.0-rc.4 + KokonaHarness 定制）  │
 │  设置页 / 会话页 / 侧栏 / 插件市场 / 终端标签            │
 └───────────────┬─────────────────────────────────────────┘
                 │ KokonaBridge (JavaScriptInterface)
@@ -301,7 +305,7 @@ AI 想动手机上的东西，得先过这十道开关。每一项都能单独�
 | 素材 | 位置 | 说明 |
 |---|---|---|
 | Termux arm64 运行时 | `$BUILD_DIR/termux-debs/ext/` | 约 40 个 `.deb` 解包，提供 node / bash / rg 及依赖库。脚本按**固定版本**引用 `.so`（如 `libicu.so.78.3`、`libz.so.1.3.2`），换快照需同步改脚本 |
-| DSH 的 npm 树 | `$BUILD_DIR/rt/node_modules/` | 安装 `@deepseek-ai/dsh@0.2.2-rc.5` 后打上 `runtime-patches/`、`tools/*.mjs` 的定制补丁；国内可用 npmmirror |
+| DSH 的 npm 树 | `$BUILD_DIR/rt/node_modules/` | 安装 `@deepseek-ai/dsh@0.3.0-rc.4` 后打上 `runtime-patches/`、`tools/*.mjs` 的定制补丁；国内可用 npmmirror |
 | Python 3.15.2 | `$BUILD_DIR/py-build/pyinstall/`（可用 `PY_SRC` 覆盖） | **完整 CPython 发行版**：`bin/python3.15` + `lib/libpython3.15.so` + 整套 `lib/python3.15`。仓库不生成它，需自行交叉编译 |
 
 **Python 这份要特别留意**：CPython 的 Android 交叉编译只支持 **Linux / macOS 宿主**
@@ -314,6 +318,8 @@ NDK 也必须用 **Linux 版**（`prebuilt/linux-x86_64`）——`build-nodepty.
 上面三份缺任意一份会直接报错退出。
 
 ```bash
+# 先用 bsdtar（Windows 自带 tar.exe）提取新版 Android 二进制，保留原 Termux 目录中的 OpenSSL 3 等依赖
+python tools/fetch-runtime-debs.py "$BUILD_DIR"
 # 1) 准备 /workspace/build/rt/node_modules（npm 安装 @deepseek-ai/dsh 后打入定制补丁）
 # 2) 交叉编译 Android PTY（NDK 27.2 + Termux node 头文件）
 ./build-nodepty.sh
@@ -343,7 +349,7 @@ ANDROID_SDK_ROOT=/workspace/build/android-sdk ./build.sh
 ```
 KokonaHarness-Android/
 ├── app/
-│   ├── AndroidManifest.xml        # versionCode 167 / versionName 1.2.9
+│   ├── AndroidManifest.xml        # versionCode 168 / versionName 1.3.0
 │   ├── java/com/kokonaharness/android/akizuki/
 │   │   ├── MainActivity.java      # WebView、KokonaBridge、SHIM、生命周期
 │   │   ├── EngineService.java     # 前台服务、引擎进程、profile 与启动自愈补丁
@@ -388,6 +394,8 @@ KokonaHarness-Android/
 
 <details>
 <summary>展开开发记录</summary>
+
+**1.3.0**：DSH 0.3.0-rc.4、Node 26.15.1、pnpm 12.30.1、dshmarket 1.88.5、dsh-thinking-slider 0.4.6、dsh-better-sidebar 0.35.1。增加麦克风录音和独立权限控制。
 
 **1.2.9**：修复 GH 本地账号登录 popup：显式启用第一方与第三方 Cookie；provider 页面调用 `window.close()` 时不再由宿主立即销毁 WebView，登录成功仅在 DSH `/dsh/authorized` 结果页加载后关闭，避免 callback/exchange 竞态并保留可读的失败页。新增认证 popup 静态回归门禁。**1.2.8**：恢复左侧栏展开时的心夏签名与 HARNESS 字标，以及窄栏的 K 标志。
 
@@ -456,11 +464,11 @@ KokonaHarness-Android/
 
 ## 版本
 
-- App：**1.2.8**（versionCode 166）
-- DSH：**0.2.2-rc.5**
-- KokonaRuntime：**dsh-0.2.2-rc.5-r55**
+- App：**1.3.0**（versionCode 168）
+- DSH：**0.3.0-rc.4**
+- KokonaRuntime：**dsh-0.3.0-rc.4-r56**
 - 平台：Android 8.1+（API 27）/ arm64-v8a / `targetSdk 28`
-- KokonaRuntime 快照 `runtime.tar.zst` 约 110 MiB、解压约 950 MiB（不入库，随 Release 的 APK 分发）
+- KokonaRuntime 快照 `runtime.tar.zst` 约 110 MiB、原始 tar 约 527 MiB（不入库，随 Release 的 APK 分发）
 - 仓库：public · Release 以当前版本为准，跳过此前所有版本
 
 **1.2.1**：两件事。**① 更正文档性能数据**：此前 README 与 `glibc-runtime/SKILL.md` 里的性能数字来自在 shell 内对循环计时——shell 自身约 35ms 的启动开销被算进了被测程序，数值整体虚高，属测量方法污染，已全部作废。现按 r46 外部计时（父进程记 `fork`+`exec` 到子进程退出，20 次均值，已扣除 1.9ms/次循环固定开销）重写：**bionic 基线 21.8ms、`--exec` 17.9ms、裸名 16.6ms**，结论是 **`kokona-grun` 启动已快于系统原生 bionic 程序**。「裸 loader 约 6ms」保留但注明是跳过 launcher 的理论下限；24/26ms 等旧值标注为不同设备/计时方式的结果。**② 界面样式补齐**：简洁模式现在一次关掉三样——自定义背景、磨砂（`backdrop-filter`）、以及自定义图标（桌面图标切回 DSH 默认鲸鱼图标，用两个 `<activity-alias>` 互斥启用实现，无需重装）；默认样式下同一栏新增「上传图片」（系统选图，自动缩到长边 1280px、JPEG 84 存入 App 私有目录，经 bridge 以 data URL 注入 `#kokona-bg`）与「恢复默认心夏喵」。运行时 r49（仅为让升级用户拿到更正后的 SKILL.md）。

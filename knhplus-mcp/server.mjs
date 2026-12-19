@@ -32,6 +32,7 @@ const DEFAULT_PERMISSIONS = Object.freeze({
   notifications_act: "ask",
   media: "ask",
   clipboard: "ask",
+  microphone: "ask",
   feedback: "allow",
   overlay: "ask"
 });
@@ -65,6 +66,7 @@ const CAPABILITY_FOR_TOOL = {
   android_brightness: "media",
   android_clipboard: "clipboard",
   android_toast: "feedback",
+  android_record_audio: "microphone",
   android_vibrate: "feedback",
   android_speak: "feedback",
   android_tts_stop: "feedback",
@@ -80,6 +82,7 @@ const CAPABILITY_LABEL = {
   notifications_act: "通知操作",
   media: "媒体与音量亮度",
   clipboard: "剪贴板",
+  microphone: "麦克风录音",
   feedback: "语音与振动",
   overlay: "悬浮窗"
 };
@@ -300,6 +303,15 @@ const TOOLS = [
     }
   },
   {
+    name: "android_record_audio",
+    description: "前台麦克风录音。start 指定 seconds 自动保存，省略或 0 持续至 stop。立即返回预定 M4A 路径，停止后可读。用户可提前停止或丢弃，离开前台自动保存。首次需授予系统权限后重试。",
+    inputSchema: {
+      type: "object",
+      properties: { op: { type: "string", enum: ["start", "stop"] }, seconds: { type: "integer", minimum: 0, maximum: 2147483647 } },
+      additionalProperties: false
+    }
+  },
+  {
     name: "android_vibrate",
     description: "让手机振动：给毫秒数，或用逗号分隔的节奏（如 100,80,100,80,300）。",
     inputSchema: {
@@ -489,7 +501,7 @@ const TOOLS = [
   },
   {
     name: "android_policy",
-    description: "查看当前手机能力授权：screen/screenshot/input/system/notifications_read/notifications_act/media/clipboard/feedback/overlay，每项为 allow（直接执行）、ask（每次确认）、deny（禁止）。授权由用户在 App 设置 → 手机权限 中调整，模型不能修改。",
+    description: "查看当前手机能力授权：screen/screenshot/input/system/notifications_read/notifications_act/media/clipboard/feedback/microphone/overlay，每项为 allow（直接执行）、ask（每次确认）、deny（禁止）。授权由用户在 App 设置 → 手机权限 中调整，模型不能修改。",
     inputSchema: {
       type: "object",
       properties: {
@@ -624,6 +636,7 @@ async function runTool(name, args = {}) {
     android_toast: { action: "toast", text: args.text },
     android_apps: { action: "apps", q: args.q },
     android_clipboard: { action: "clipboard", set: args.set },
+    android_record_audio: { action: "record_audio", op: args.op ?? "start", seconds: args.seconds ?? 0 },
     android_vibrate: { action: "vibrate", ms: args.ms, pattern: args.pattern },
     android_overlay: { action: "overlay", op: args.op, url: args.url, widthDp: args.widthDp, heightDp: args.heightDp, x: args.x, y: args.y, alpha: args.alpha, draggable: args.draggable, touchable: args.touchable, reload: args.reload }
   };

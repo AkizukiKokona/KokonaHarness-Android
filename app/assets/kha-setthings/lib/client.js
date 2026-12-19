@@ -81,6 +81,7 @@ window.__ModuleLoader__.load({
       { id: 'notifications_act', label: '通知操作', desc: '回复、忽略或点击通知按钮' },
       { id: 'media', label: '媒体与音量亮度', desc: '播放控制、音量与亮度' },
       { id: 'clipboard', label: '剪贴板', desc: '读取或写入剪贴板' },
+      { id: 'microphone', label: '麦克风录音', desc: '前台录音，可手动停止或定时，保存到应用 Documents/Recordings' },
       { id: 'feedback', label: '语音与振动', desc: 'TTS 朗读、振动与 Toast' },
       { id: 'overlay', label: '悬浮窗', desc: '在其他应用上层显示窗口（桌宠、HUD）' }
     ]
